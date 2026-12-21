@@ -1,7 +1,7 @@
 import os
 from typing import Optional
 
-from cozepy import COZE_CN_BASE_URL, ChatEventType, Coze, DeviceOAuthApp, Message, TokenAuth, setup_logging  # noqa
+from cozepy import COZE_CN_BASE_URL, Coze, DeviceOAuthApp, TokenAuth
 
 
 def get_coze_api_base() -> str:
@@ -31,12 +31,10 @@ def get_coze_api_token(workspace_id: Optional[str] = None) -> str:
 # Init the Coze client through the access_token.
 coze = Coze(auth=TokenAuth(token=get_coze_api_token()), base_url=get_coze_api_base())
 
-# Create a bot instance in Coze, copy the last number from the web link as the bot's ID.
-bot_id = os.getenv("COZE_BOT_ID") or "bot id"
-# The user id identifies the identity of a user. Developers can use a custom business ID
+# The connector uid identifies the identity of a user. Developers can use a custom business ID
 # or a random string.
-user_id = "user id"
+connector_uid = "user id"
 
-res = coze.variables.retrieve(bot_id=bot_id, connector_uid=user_id, keywords=["name", "user_like"])
+res = coze.variables.retrieve(connector_uid=connector_uid, keywords=["name", "user_like"])
 print("logid:", res.response.logid)
 print("retrieve response:", list(res))

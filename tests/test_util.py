@@ -5,10 +5,10 @@ import httpx
 import pytest
 
 from cozepy import COZE_COM_BASE_URL
-from cozepy.bots import BotMode
 from cozepy.enterprises.members import EnterpriseMember, EnterpriseMemberRole
 from cozepy.model import HTTPResponse
 from cozepy.util import anext, base64_encode_string, dump_exclude_none, random_hex, remove_url_trailing_slash
+from cozepy.workflows.runs.run_histories import WorkflowRunMode
 
 
 class ListAsyncIterator:
@@ -76,7 +76,7 @@ def test_dump_exclude_none():
     assert int(1) == dump_exclude_none(1)
     assert "test" == dump_exclude_none("test")
     assert "enterprise_admin" == dump_exclude_none(EnterpriseMemberRole.ENTERPRISE_ADMIN)
-    assert int(1) == dump_exclude_none(BotMode.MULTI_AGENT)
+    assert int(1) == dump_exclude_none(WorkflowRunMode.STREAMING)
     assert {"role": "enterprise_admin", "user_id": "1"} == dump_exclude_none(
         EnterpriseMember(user_id="1", role=EnterpriseMemberRole.ENTERPRISE_ADMIN)
     )

@@ -20,7 +20,7 @@ from cozepy.websockets import ws as websockets_ws
 
 
 class MockEventWithNone(WebsocketsEvent):
-    event_type: WebsocketsEventType = WebsocketsEventType.CHAT_UPDATE
+    event_type: WebsocketsEventType = WebsocketsEventType.SPEECH_UPDATE
     id: Optional[str] = "test_id"
     data: Optional[dict] = None  # This is the field with None
 
@@ -37,7 +37,7 @@ async def test_async_send_event_excludes_none_values():
         # 1. Setup
         coze = AsyncCoze(auth=AsyncTokenAuth("dummy_token"), base_url="https://dummy.url")
         # We instantiate the client but don't connect, to avoid starting background tasks.
-        client = coze.websockets.chat.create(bot_id="dummy_bot_id", on_event={})
+        client = coze.websockets.audio.speech.create(on_event={})
 
         # Manually inject a mock websocket connection
         mock_ws = AsyncMock()
@@ -65,7 +65,7 @@ async def test_async_send_event_excludes_none_values():
         assert "id" not in sent_payload_json
 
         # Verify that the key with a non-None value is present
-        assert sent_payload_json["event_type"] == "chat.update"
+        assert sent_payload_json["event_type"] == "speech.update"
 
 
 @pytest.mark.skipif(sys.version_info < (3, 8), reason="async websocket need python 3.8+")
@@ -77,7 +77,7 @@ async def test_log_send_event_is_called():
     with patch.object(websockets_ws, "_log_send_event") as mock_log:
         # 1. Setup
         coze = AsyncCoze(auth=AsyncTokenAuth("dummy_token"), base_url="https://dummy.url")
-        client = coze.websockets.chat.create(bot_id="dummy_bot_id", on_event={})
+        client = coze.websockets.audio.speech.create(on_event={})
         mock_ws = AsyncMock()
         client._ws = mock_ws
         event = MockEventWithNone()

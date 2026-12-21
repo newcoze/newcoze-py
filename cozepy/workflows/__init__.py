@@ -1,11 +1,10 @@
 from typing import TYPE_CHECKING, List, Optional
 
-from cozepy.bots import PublishStatus
 from cozepy.model import AsyncNumberPaged, CozeModel, DynamicStrEnum, HTTPRequest, NumberPaged, NumberPagedResponse
 from cozepy.request import Requester
 from cozepy.util import remove_none_values, remove_url_trailing_slash
 
-from .versions import WorkflowUserInfo
+from .versions import PublishStatus, WorkflowUserInfo
 
 if TYPE_CHECKING:
     from cozepy.workflows.chat import AsyncWorkflowsChatClient, WorkflowsChatClient

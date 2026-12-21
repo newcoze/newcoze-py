@@ -48,8 +48,6 @@ def get_coze_api_token(workspace_id: Optional[str] = None) -> str:
 coze = Coze(auth=TokenAuth(token=get_coze_api_token()), base_url=get_coze_api_base())
 # Get the workflow id
 workflow_id = os.getenv("COZE_WORKFLOW_ID") or "workflow id"
-# Get the bot id
-bot_id = os.getenv("COZE_BOT_ID")
 # Whether to print detailed logs
 is_debug = os.getenv("DEBUG")
 
@@ -64,12 +62,9 @@ conversation = coze.conversations.create()
 file_path = sys.argv[1] if len(sys.argv) > 1 else "/path/image.jpg"
 file = coze.files.upload(file=file_path)
 
-# Call the coze.chat.stream method to create a chat. The create method is a streaming
-# chat and will return a Chat Iterator. Developers should iterate the iterator to get
-# chat event and handle them.
+# Call the coze.workflows.chat.stream method to create a streaming workflow chat.
 for event in coze.workflows.chat.stream(
     workflow_id=workflow_id,
-    bot_id=bot_id,
     conversation_id=conversation.id,
     additional_messages=[
         Message.build_user_question_objects(

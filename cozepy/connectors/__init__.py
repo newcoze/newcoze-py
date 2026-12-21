@@ -1,11 +1,8 @@
-from typing import TYPE_CHECKING, List, Optional
+from typing import List, Optional
 
 from cozepy.model import CozeModel
 from cozepy.request import Requester
 from cozepy.util import remove_none_values, remove_url_trailing_slash
-
-if TYPE_CHECKING:
-    from cozepy.connectors.bots import AsyncConnectorsBotsClient, ConnectorsBotsClient
 
 
 class UserConfigEnum(CozeModel):
@@ -36,18 +33,6 @@ class ConnectorsClient(object):
     def __init__(self, base_url: str, requester: Requester):
         self._base_url = remove_url_trailing_slash(base_url)
         self._requester = requester
-        self._bots: Optional[ConnectorsBotsClient] = None
-
-    @property
-    def bots(self) -> "ConnectorsBotsClient":
-        """
-        渠道Bot客户端
-        """
-        if not self._bots:
-            from .bots import ConnectorsBotsClient
-
-            self._bots = ConnectorsBotsClient(base_url=self._base_url, requester=self._requester)
-        return self._bots
 
     def bind(
         self,
@@ -114,18 +99,6 @@ class AsyncConnectorsClient(object):
     def __init__(self, base_url: str, requester: Requester):
         self._base_url = remove_url_trailing_slash(base_url)
         self._requester = requester
-        self._bots: Optional[AsyncConnectorsBotsClient] = None
-
-    @property
-    def bots(self) -> "AsyncConnectorsBotsClient":
-        """
-        异步渠道Bot客户端
-        """
-        if not self._bots:
-            from .bots import AsyncConnectorsBotsClient
-
-            self._bots = AsyncConnectorsBotsClient(base_url=self._base_url, requester=self._requester)
-        return self._bots
 
     async def bind(
         self,

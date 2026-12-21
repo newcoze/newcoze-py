@@ -8,11 +8,8 @@ from typing import Optional
 
 from cozepy import (  # noqa
     COZE_CN_BASE_URL,
-    BotPromptInfo,
-    ChatEventType,
     Coze,
     DeviceOAuthApp,
-    Message,
     MessageContentType,
     MessageRole,
     TokenAuth,

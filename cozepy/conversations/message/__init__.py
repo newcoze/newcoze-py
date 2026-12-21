@@ -1,12 +1,169 @@
+import base64
+import json
 from typing import TYPE_CHECKING, Dict, List, Optional
 
-from cozepy.chat import Message, MessageContentType, MessageRole
-from cozepy.model import AsyncLastIDPaged, CozeModel, HTTPRequest, LastIDPaged, LastIDPagedResponse
+from cozepy.model import AsyncLastIDPaged, CozeModel, DynamicStrEnum, HTTPRequest, LastIDPaged, LastIDPagedResponse
 from cozepy.request import Requester
 from cozepy.util import remove_url_trailing_slash
 
 if TYPE_CHECKING:
     from .feedback import AsyncMessagesFeedbackClient, ConversationsMessagesFeedbackClient
+
+
+class MessageRole(DynamicStrEnum):
+    # Indicates that the content of the message is sent by the user.
+    USER = "user"
+    # Indicates that the content of the message is sent by the assistant.
+    ASSISTANT = "assistant"
+
+
+class MessageType(DynamicStrEnum):
+    UNKNOWN = ""
+    # User input content.
+    # 用户输入内容。
+    QUESTION = "question"
+    # The message content returned to the user, supporting incremental return.
+    # 返回给用户的消息内容，支持增量返回。
+    ANSWER = "answer"
+    # Intermediate results of the function (function call) called during the conversation process.
+    # 对话过程中调用函数（function call）的中间结果。
+    FUNCTION_CALL = "function_call"
+    # Results returned after calling the tool (function call).
+    # 调用工具（function call）后返回的结果。
+    TOOL_OUTPUT = "tool_output"
+    # Results returned after calling the tool (function call).
+    # 调用工具（function call）后返回的结果。
+    TOOL_RESPONSE = "tool_response"
+    # Follow-up question suggestion content. Not supported as an input parameter.
+    # 推荐问题相关的回复内容。不支持在请求中作为入参。
+    FOLLOW_UP = "follow_up"
+    # Verbose JSON packet indicating completion of multiple answers. Not supported as an input parameter.
+    # 多 answer 场景下，服务端会返回一个 verbose 包。不支持在请求中作为入参。
+    VERBOSE = "verbose"
+
+
+class MessageContentType(DynamicStrEnum):
+    # Text.
+    # 文本。
+    TEXT = "text"
+    # Multimodal content, that is, a combination of text and files, or a combination of text and images.
+    # 多模态内容，即文本和文件的组合、文本和图片的组合。
+    OBJECT_STRING = "object_string"
+    # message card. This enum value only appears in the interface response and is not supported as an input parameter.
+    # 卡片。此枚举值仅在接口响应中出现，不支持作为入参。
+    CARD = "card"
+    # PCM audio clip with a sampling rate of 24kHz, raw 16 bit, 1 channel, little-endian.
+    # 采样率 24kHz，raw 16 bit, 1 channel, little-endian 的 pcm 音频片段。
+    AUDIO = "audio"
+
+
+class MessageObjectStringType(DynamicStrEnum):
+    """
+    The content type of the multimodal message.
+    """
+
+    TEXT = "text"
+    FILE = "file"
+    IMAGE = "image"
+    AUDIO = "audio"
+
+
+class MessageObjectString(CozeModel):
+    # The content type of the multimodal message.
+    # 多模态消息内容类型
+    type: MessageObjectStringType
+    # Text content. Required when type is text.
+    # 文本内容。
+    text: Optional[str] = None
+    # The ID of the file or image content.
+    # 在 type 为 file 或 image 时，file_id 和 file_url 应至少指定一个。
+    file_id: Optional[str] = None
+    # The online address of the file or image content. Must be a valid address that is publicly accessible.
+    # 文件或图片内容的在线地址。必须是可公共访问的有效地址。
+    file_url: Optional[str] = None
+
+    @staticmethod
+    def build_text(text: str):
+        return MessageObjectString(type=MessageObjectStringType.TEXT, text=text)
+
+    @staticmethod
+    def build_image(file_id: Optional[str] = None, file_url: Optional[str] = None):
+        if not file_id and not file_url:
+            raise ValueError("file_id or file_url must be specified")
+
+        return MessageObjectString(type=MessageObjectStringType.IMAGE, file_id=file_id, file_url=file_url)
+
+    @staticmethod
+    def build_file(file_id: Optional[str] = None, file_url: Optional[str] = None):
+        if not file_id and not file_url:
+            raise ValueError("file_id or file_url must be specified")
+
+        return MessageObjectString(type=MessageObjectStringType.FILE, file_id=file_id, file_url=file_url)
+
+    @staticmethod
+    def build_audio(file_id: Optional[str] = None, file_url: Optional[str] = None):
+        if not file_id and not file_url:
+            raise ValueError("file_id or file_url must be specified")
+
+        return MessageObjectString(type=MessageObjectStringType.AUDIO, file_id=file_id, file_url=file_url)
+
+
+class Message(CozeModel):
+    # The entity that sent this message.
+    role: MessageRole
+    # The type of message.
+    type: MessageType = MessageType.UNKNOWN
+    # The content of the message. It supports various types of content, including plain text, multimodal (a mix of text, images, and files), message cards, and more.
+    content: str
+    # The type of message content.
+    content_type: MessageContentType
+    # Additional information when creating a message, and this additional information will also be returned when retrieving messages.
+    meta_data: Optional[Dict[str, str]] = None
+    id: Optional[str] = None
+    conversation_id: Optional[str] = None
+    # section_id is used to distinguish the context sections of the session history. The same section is one context.
+    section_id: Optional[str] = None
+    chat_id: Optional[str] = None
+    created_at: Optional[int] = None
+    updated_at: Optional[int] = None
+    reasoning_content: Optional[str] = None
+
+    @staticmethod
+    def build_user_question_text(content: str, meta_data: Optional[Dict[str, str]] = None) -> "Message":
+        return Message(
+            role=MessageRole.USER,
+            type=MessageType.QUESTION,
+            content=content,
+            content_type=MessageContentType.TEXT,
+            meta_data=meta_data,
+        )
+
+    @staticmethod
+    def build_user_question_objects(
+        objects: List[MessageObjectString], meta_data: Optional[Dict[str, str]] = None
+    ) -> "Message":
+        return Message(
+            role=MessageRole.USER,
+            type=MessageType.QUESTION,
+            content=json.dumps([obj.model_dump() for obj in objects]),
+            content_type=MessageContentType.OBJECT_STRING,
+            meta_data=meta_data,
+        )
+
+    @staticmethod
+    def build_assistant_answer(content: str, meta_data: Optional[Dict[str, str]] = None) -> "Message":
+        return Message(
+            role=MessageRole.ASSISTANT,
+            type=MessageType.ANSWER,
+            content=content,
+            content_type=MessageContentType.TEXT,
+            meta_data=meta_data,
+        )
+
+    def get_audio(self) -> Optional[bytes]:
+        if self.content_type == MessageContentType.AUDIO:
+            return base64.b64decode(self.content)
+        return b""
 
 
 class _PrivateListMessageResp(CozeModel, LastIDPagedResponse[Message]):

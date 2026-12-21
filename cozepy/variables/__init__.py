@@ -30,15 +30,11 @@ class VariablesClient(object):
         *,
         connector_uid: str,
         keywords: List[str],
-        app_id: Optional[str] = None,
-        bot_id: Optional[str] = None,
         connector_id: Optional[str] = None,
     ) -> ListResponse[VariableValue]:
         url = f"{self._base_url}/v1/variables"
         params = remove_none_values(
             {
-                "app_id": app_id,
-                "bot_id": bot_id,
                 "connector_id": connector_id,
                 "connector_uid": connector_uid,
                 "keywords": ",".join(keywords),
@@ -52,15 +48,11 @@ class VariablesClient(object):
         *,
         connector_uid: str,
         data: List[VariableValue],
-        app_id: Optional[str] = None,
-        bot_id: Optional[str] = None,
         connector_id: Optional[str] = None,
     ) -> UpdateVariableResp:
         url = f"{self._base_url}/v1/variables"
         body = remove_none_values(
             {
-                "app_id": app_id,
-                "bot_id": bot_id,
                 "connector_id": connector_id,
                 "connector_uid": connector_uid,
                 "data": [
@@ -91,15 +83,11 @@ class AsyncVariablesClient(object):
         *,
         connector_uid: str,
         keywords: List[str],
-        app_id: Optional[str] = None,
-        bot_id: Optional[str] = None,
         connector_id: Optional[str] = None,
     ) -> ListResponse[VariableValue]:
         url = f"{self._base_url}/v1/variables"
         params = remove_none_values(
             {
-                "app_id": app_id,
-                "bot_id": bot_id,
                 "connector_id": connector_id,
                 "connector_uid": connector_uid,
                 "keywords": ",".join(keywords),
@@ -113,15 +101,11 @@ class AsyncVariablesClient(object):
         *,
         connector_uid: str,
         data: List[VariableValue],
-        app_id: Optional[str] = None,
-        bot_id: Optional[str] = None,
         connector_id: Optional[str] = None,
     ) -> UpdateVariableResp:
         url = f"{self._base_url}/v1/variables"
         body = remove_none_values(
             {
-                "app_id": app_id,
-                "bot_id": bot_id,
                 "connector_id": connector_id,
                 "connector_uid": connector_uid,
                 "data": [

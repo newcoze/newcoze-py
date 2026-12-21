@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING, Dict, Optional
 
 from pydantic import field_validator
 
-from cozepy.chat import ChatUsage
+from cozepy.workflows.chat import ChatUsage
 from cozepy.model import CozeModel, ListResponse
 from cozepy.request import Requester
 from cozepy.util import remove_url_trailing_slash
@@ -52,11 +52,9 @@ class WorkflowRunHistory(CozeModel):
     execute_id: str
     # 执行状态。Success：执行成功。Running：执行中。Fail：执行失败。
     execute_status: WorkflowExecuteStatus
-    # 执行工作流时指定的 Bot ID。返回 0 表示未指定智能体 ID。
-    bot_id: str
-    # 智能体的发布渠道 ID，默认仅显示 Agent as API 渠道，渠道 ID 为 1024。
+    # 发布渠道 ID，默认仅显示 API 渠道，渠道 ID 为 1024。
     connector_id: str
-    # 用户 ID，执行工作流时通过 ext 字段指定的 user_id。如果未指定，则返回 Token 申请人的扣子 ID。
+    # 渠道用户标识。
     connector_uid: str
     # 工作流的运行方式：0：同步运行。1：流式运行。2：异步运行。
     run_mode: WorkflowRunMode

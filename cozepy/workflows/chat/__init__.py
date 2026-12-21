@@ -1,13 +1,187 @@
 from typing import Any, AsyncIterator, Dict, List, Optional
 
-from cozepy.chat import (
-    ChatEvent,
-    Message,
-    _chat_stream_handler,
-)
-from cozepy.model import AsyncIteratorHTTPResponse, AsyncStream, IteratorHTTPResponse, Stream
+import httpx
+
+from cozepy.conversations.message import Message
+from cozepy.model import AsyncIteratorHTTPResponse, AsyncStream, CozeModel, DynamicStrEnum, IteratorHTTPResponse, Stream
 from cozepy.request import Requester
 from cozepy.util import remove_none_values, remove_url_trailing_slash
+
+
+class InsertedMessage(CozeModel):
+    id: str  # Inserted message id
+
+
+class ChatStatus(DynamicStrEnum):
+    """
+    The running status of the session
+    """
+
+    UNKNOWN = ""
+    # The session has been created.
+    CREATED = "created"
+    # Processing is in progress.
+    IN_PROGRESS = "in_progress"
+    # Processing has finished and the session has ended.
+    COMPLETED = "completed"
+    # The session has failed.
+    FAILED = "failed"
+    # The session is interrupted and requires further processing.
+    REQUIRES_ACTION = "requires_action"
+    # The session is canceled.
+    CANCELED = "canceled"
+
+
+class ChatError(CozeModel):
+    # The error code. An integer type. 0 indicates success, other values indicate failure.
+    code: int = 0
+    # The error message. A string type.
+    msg: str = ""
+
+
+class ChatRequiredActionType(DynamicStrEnum):
+    UNKNOWN = ""
+    SUBMIT_TOOL_OUTPUTS = "submit_tool_outputs"
+
+
+class ChatToolCallType(DynamicStrEnum):
+    FUNCTION = "function"
+    REPLY_MESSAGE = "reply_message"
+
+
+class ChatToolCallFunction(CozeModel):
+    # The name of the method.
+    name: str
+    # The parameters of the method.
+    arguments: str
+
+
+class ChatToolCall(CozeModel):
+    # The ID for reporting the running results.
+    id: str
+    # The type of tool, with the enum value of function.
+    type: ChatToolCallType
+    # The definition of the execution method function.
+    function: Optional[ChatToolCallFunction] = None
+
+
+class ChatSubmitToolOutputs(CozeModel):
+    # Details of the specific reported information.
+    tool_calls: List[ChatToolCall]
+
+
+class ChatRequiredAction(CozeModel):
+    """Details of the information needed for execution."""
+
+    # The type of additional operation, with the enum value of submit_tool_outputs.
+    type: ChatRequiredActionType
+    # Details of the results that need to be submitted.
+    submit_tool_outputs: Optional[ChatSubmitToolOutputs] = None
+
+
+class ChatUsage(CozeModel):
+    # The total number of Tokens consumed, including both input and output parts.
+    token_count: int = 0
+    # The total number of Tokens consumed for the output part.
+    output_count: int = 0
+    # The total number of Tokens consumed for the input part.
+    input_count: int = 0
+
+
+class Chat(CozeModel):
+    # The ID of the chat.
+    id: str
+    # The ID of the conversation.
+    conversation_id: str
+    # Indicates the create time of the chat. The value format is Unix timestamp in seconds.
+    created_at: Optional[int] = None
+    # Indicates the end time of the chat. The value format is Unix timestamp in seconds.
+    completed_at: Optional[int] = None
+    # Indicates the failure time of the chat. The value format is Unix timestamp in seconds.
+    failed_at: Optional[int] = None
+    # Additional information when creating a message.
+    meta_data: Optional[Dict[str, str]] = None
+    # Detailed error information when an exception occurs.
+    last_error: Optional[ChatError] = None
+    # The running status of the session.
+    status: ChatStatus = ChatStatus.UNKNOWN
+    # Details of the information needed for execution.
+    required_action: Optional[ChatRequiredAction] = None
+    # Detailed information about Token consumption.
+    usage: Optional[ChatUsage] = None
+    inserted_additional_messages: Optional[List[InsertedMessage]] = None
+
+
+class ChatEventType(DynamicStrEnum):
+    # Event for creating a conversation, indicating the start of the conversation.
+    # 创建对话的事件，表示对话开始。
+    CONVERSATION_CHAT_CREATED = "conversation.chat.created"
+    # The server is processing the conversation.
+    # 服务端正在处理对话。
+    CONVERSATION_CHAT_IN_PROGRESS = "conversation.chat.in_progress"
+    # Incremental message, usually an incremental message when type=answer.
+    # 增量消息，通常是 type=answer 时的增量消息。
+    CONVERSATION_MESSAGE_DELTA = "conversation.message.delta"
+    # The message has been completely replied to.
+    # message 已回复完成。
+    CONVERSATION_MESSAGE_COMPLETED = "conversation.message.completed"
+    # The conversation is completed.
+    # 对话完成。
+    CONVERSATION_CHAT_COMPLETED = "conversation.chat.completed"
+    # This event is used to mark a failed conversation.
+    # 此事件用于标识对话失败。
+    CONVERSATION_CHAT_FAILED = "conversation.chat.failed"
+    # The conversation is interrupted and requires the user to report the execution results of the tool.
+    # 对话中断，需要使用方上报工具的执行结果。
+    CONVERSATION_CHAT_REQUIRES_ACTION = "conversation.chat.requires_action"
+    # PCM audio delta event.
+    # 音频增量事件。
+    CONVERSATION_AUDIO_DELTA = "conversation.audio.delta"
+    # Error events during the streaming response process.
+    # 流式响应过程中的错误事件。
+    ERROR = "error"
+    # The streaming response for this session ended normally.
+    # 本次会话的流式返回正常结束。
+    DONE = "done"
+    UNKNOWN = "unknown"  # 默认的未知值
+
+
+class ChatEvent(CozeModel):
+    event: ChatEventType
+    chat: Optional[Chat] = None
+    message: Optional[Message] = None
+    unknown: Optional[Dict] = None
+
+
+def _chat_stream_handler(data: Dict, raw_response: httpx.Response) -> Optional[ChatEvent]:
+    event = data["event"]
+    event_data = data["data"]  # type: str
+    if event == ChatEventType.DONE:
+        return None
+    elif event == ChatEventType.ERROR:
+        raise Exception(f"error event: {event_data}")  # TODO: error struct format
+    elif event in [
+        ChatEventType.CONVERSATION_MESSAGE_DELTA,
+        ChatEventType.CONVERSATION_MESSAGE_COMPLETED,
+        ChatEventType.CONVERSATION_AUDIO_DELTA,
+    ]:
+        event = ChatEvent(event=event, message=Message.model_validate_json(event_data))
+        event._raw_response = raw_response
+        return event
+    elif event in [
+        ChatEventType.CONVERSATION_CHAT_CREATED,
+        ChatEventType.CONVERSATION_CHAT_IN_PROGRESS,
+        ChatEventType.CONVERSATION_CHAT_COMPLETED,
+        ChatEventType.CONVERSATION_CHAT_FAILED,
+        ChatEventType.CONVERSATION_CHAT_REQUIRES_ACTION,
+    ]:
+        event = ChatEvent(event=event, chat=Chat.model_validate_json(event_data))
+        event._raw_response = raw_response
+        return event
+    else:
+        event = ChatEvent(event=ChatEventType.UNKNOWN, unknown=data)
+        event._raw_response = raw_response
+        return event
 
 
 class WorkflowsChatClient(object):
@@ -21,45 +195,25 @@ class WorkflowsChatClient(object):
         workflow_id: str,
         additional_messages: Optional[List[Message]] = None,
         parameters: Optional[Dict[str, Any]] = None,
-        app_id: Optional[str] = None,
-        bot_id: Optional[str] = None,
         conversation_id: Optional[str] = None,
         ext: Optional[Dict[str, str]] = None,
         **kwargs,
     ) -> Stream[ChatEvent]:
         """
         执行对话流
-        在智能体中执行资源库中的对话流 workflow_id 必选 必选 app_id 不传 必选 bot_id 执行已发布的对话流。
-        接口说明 对话流是基于对话场景的特殊工作流，专门用于处理对话类请求。
-        对话流通过对话的方式和用户交互，并完成复杂的业务逻辑。
-        在应用中添加对话流，将对话中的用户指令拆分为一个个步骤节点，并为其设计用户界面，你可以搭建出适用于移动端或网页端的对话式 AI 应用，实现自动化、智能化的对话流程。
-        关于对话流的详细说明可参考 工作流与对话流 。
-        此接口为流式响应模式，允许客户端在接收到完整的数据流之前就开始处理数据，例如在对话界面实时展示回复内容，减少客户端等待模型完整回复的时间。
-        此接口支持包括问答节点、输入节点等可能导致对话中断的节点，对话中断时只需再次调用对话流，在 additional_messages 中指定输入内容，即可继续对话。
-        此接口可用于调用空间资源库中的对话流，或扣子应用中的对话流。
-        调用这两种对话流时，入参不同： 限制说明 通过 API 方式执行对话流前，应确认此对话流已发布，执行从未发布过的对话流时会返回错误码 4200。
-        如果是扣子应用中的对话流，应先发布扣子应用为 API 服务；如果是空间资源库中的对话流，应先在资源库中发布对话流。
-        此接口暂不支持异步运行。
-        入参 不传 conversation_id 可选 必选 不传 可选 如果对话流的输入中包含文件、图片等多模态内容，需要先上传多模态内容以获取文件 ID 或 URL 地址，再将其作为对话流的输入。
-        上传方式包括： 调用 上传文件 API，获取文件 ID，将此 ID 作为对话流的输入。
-        上传到第三方存储工具中，并获取一个公开可访问的 URL 地址，将此 URL 作为对话流的输入。
-        调用接口后，你可以从响应的 Done 事件中获得 debug_url，访问链接即可通过可视化界面查看对话流的试运行过程，其中包含每个执行节点的输入输出等详细信息，帮助你在线调试或排障。
-        debug_url 的访问有效期为 7 天，过期后将无法访问。
-        在扣子应用中执行资源库中的对话流 扣子应用中的对话流 必选 必选 可选
+
+        使用 Space 绑定的 API Key 和 `workflow_id` 执行已发布的对话流（流式响应）。
+
         :param workflow_id: required 待执行的对话流 ID，此对话流应已发布
-        :param additional_messages: required 对话中用户问题和历史消息
-        :param parameters: required 设置对话流输入参数中的自定义参数 (map[String]any)
-        :param app_id: 需要关联的扣子应用 ID
-        :param bot_id: 需要关联的智能体 ID
+        :param additional_messages: 对话中用户问题和历史消息
+        :param parameters: 设置对话流输入参数中的自定义参数 (map[String]any)
         :param conversation_id: 对话流对应的会话 ID
-        :param ext: 用于指定一些额外的字段，例如经纬度、用户ID等
+        :param ext: 用于指定一些额外的字段
         """
         return self._create(
             workflow_id=workflow_id,
             additional_messages=additional_messages,
             parameters=parameters,
-            app_id=app_id,
-            bot_id=bot_id,
             conversation_id=conversation_id,
             ext=ext,
             **kwargs,
@@ -71,38 +225,18 @@ class WorkflowsChatClient(object):
         workflow_id: str,
         additional_messages: Optional[List[Message]] = None,
         parameters: Optional[Dict[str, Any]] = None,
-        app_id: Optional[str] = None,
-        bot_id: Optional[str] = None,
         conversation_id: Optional[str] = None,
         ext: Optional[Dict[str, str]] = None,
         **kwargs,
     ) -> Stream[ChatEvent]:
         """
         执行对话流
-        可选 入参 在智能体中执行资源库中的对话流 bot_id 可选 必选 必选 必选 不传 执行已发布的对话流。
-        接口说明 对话流是基于对话场景的特殊工作流，专门用于处理对话类请求。
-        对话流通过对话的方式和用户交互，并完成复杂的业务逻辑。
-        在应用中添加对话流，将对话中的用户指令拆分为一个个步骤节点，并为其设计用户界面，你可以搭建出适用于移动端或网页端的对话式 AI 应用，实现自动化、智能化的对话流程。
-        关于对话流的详细说明可参考 工作流与对话流 。
-        此接口为流式响应模式，允许客户端在接收到完整的数据流之前就开始处理数据，例如在对话界面实时展示回复内容，减少客户端等待模型完整回复的时间。
-        此接口支持包括问答节点、输入节点等可能导致对话中断的节点，对话中断时只需再次调用对话流，在 additional_messages 中指定输入内容，即可继续对话。
-        此接口可用于调用空间资源库中的对话流，或扣子应用中的对话流。
-        调用这两种对话流时，入参不同： 限制说明 通过 API 方式执行对话流前，应确认此对话流已发布，执行从未发布过的对话流时会返回错误码 4200。
-        如果是扣子应用中的对话流，应先发布扣子应用为 API 服务；如果是空间资源库中的对话流，应先在资源库中发布对话流。
-        此接口暂不支持异步运行。
-        如果对话流的输入中包含文件、图片等多模态内容，需要先上传多模态内容以获取文件 ID 或 URL 地址，再将其作为对话流的输入。
-        上传方式包括： 调用 上传文件 API，获取文件 ID，将此 ID 作为对话流的输入。
-        上传到第三方存储工具中，并获取一个公开可访问的 URL 地址，将此 URL 作为对话流的输入。
-        调用接口后，你可以从响应的 Done 事件中获得 debug_url，访问链接即可通过可视化界面查看对话流的试运行过程，其中包含每个执行节点的输入输出等详细信息，帮助你在线调试或排障。
-        debug_url 的访问有效期为 7 天，过期后将无法访问。
-        在扣子应用中执行资源库中的对话流 扣子应用中的对话流 workflow_id 不传 必选 必选 app_id 必选 不传 conversation_id 可选
+
         :param workflow_id: required 待执行的对话流 ID，此对话流应已发布
-        :param additional_messages: required 对话中用户问题和历史消息
-        :param parameters: required 设置对话流输入参数中的自定义参数 (map[String]any)
-        :param app_id: 需要关联的扣子应用 ID
-        :param bot_id: 需要关联的智能体 ID
+        :param additional_messages: 对话中用户问题和历史消息
+        :param parameters: 设置对话流输入参数中的自定义参数 (map[String]any)
         :param conversation_id: 对话流对应的会话 ID
-        :param ext: 用于指定一些额外的字段，例如经纬度、用户ID等
+        :param ext: 用于指定一些额外的字段
         """
         url = f"{self._base_url}/v1/workflows/chat"
         headers: Optional[dict] = kwargs.get("headers")
@@ -111,8 +245,6 @@ class WorkflowsChatClient(object):
                 "workflow_id": workflow_id,
                 "additional_messages": [i.model_dump() for i in additional_messages] if additional_messages else [],
                 "parameters": parameters,
-                "app_id": app_id,
-                "bot_id": bot_id,
                 "conversation_id": conversation_id,
                 "ext": ext,
             }
@@ -139,45 +271,25 @@ class AsyncWorkflowsChatClient(object):
         workflow_id: str,
         additional_messages: Optional[List[Message]] = None,
         parameters: Optional[Dict[str, Any]] = None,
-        app_id: Optional[str] = None,
-        bot_id: Optional[str] = None,
         conversation_id: Optional[str] = None,
         ext: Optional[Dict[str, str]] = None,
         **kwargs,
     ) -> AsyncIterator[ChatEvent]:
         """
         执行对话流
-        必选 必选 conversation_id 执行已发布的对话流。
-        接口说明 对话流是基于对话场景的特殊工作流，专门用于处理对话类请求。
-        对话流通过对话的方式和用户交互，并完成复杂的业务逻辑。
-        在应用中添加对话流，将对话中的用户指令拆分为一个个步骤节点，并为其设计用户界面，你可以搭建出适用于移动端或网页端的对话式 AI 应用，实现自动化、智能化的对话流程。
-        关于对话流的详细说明可参考 工作流与对话流 。
-        此接口为流式响应模式，允许客户端在接收到完整的数据流之前就开始处理数据，例如在对话界面实时展示回复内容，减少客户端等待模型完整回复的时间。
-        此接口支持包括问答节点、输入节点等可能导致对话中断的节点，对话中断时只需再次调用对话流，在 additional_messages 中指定输入内容，即可继续对话。
-        此接口可用于调用空间资源库中的对话流，或扣子应用中的对话流。
-        调用这两种对话流时，入参不同： 限制说明 通过 API 方式执行对话流前，应确认此对话流已发布，执行从未发布过的对话流时会返回错误码 4200。
-        如果是扣子应用中的对话流，应先发布扣子应用为 API 服务；如果是空间资源库中的对话流，应先在资源库中发布对话流。
-        此接口暂不支持异步运行。
-        扣子应用中的对话流 必选 必选 不传 不传 可选 workflow_id 不传 bot_id 如果对话流的输入中包含文件、图片等多模态内容，需要先上传多模态内容以获取文件 ID 或 URL 地址，再将其作为对话流的输入。
-        上传方式包括： 调用 上传文件 API，获取文件 ID，将此 ID 作为对话流的输入。
-        上传到第三方存储工具中，并获取一个公开可访问的 URL 地址，将此 URL 作为对话流的输入。
-        调用接口后，你可以从响应的 Done 事件中获得 debug_url，访问链接即可通过可视化界面查看对话流的试运行过程，其中包含每个执行节点的输入输出等详细信息，帮助你在线调试或排障。
-        debug_url 的访问有效期为 7 天，过期后将无法访问。
-        入参 在扣子应用中执行资源库中的对话流 必选 可选 可选 在智能体中执行资源库中的对话流 必选 app_id
+
+        使用 Space 绑定的 API Key 和 `workflow_id` 执行已发布的对话流（流式响应）。
+
         :param workflow_id: required 待执行的对话流 ID，此对话流应已发布
-        :param additional_messages: required 对话中用户问题和历史消息
-        :param parameters: required 设置对话流输入参数中的自定义参数 (map[String]any)
-        :param app_id: 需要关联的扣子应用 ID
-        :param bot_id: 需要关联的智能体 ID
+        :param additional_messages: 对话中用户问题和历史消息
+        :param parameters: 设置对话流输入参数中的自定义参数 (map[String]any)
         :param conversation_id: 对话流对应的会话 ID
-        :param ext: 用于指定一些额外的字段，例如经纬度、用户ID等
+        :param ext: 用于指定一些额外的字段
         """
         async for item in await self._create(
             workflow_id=workflow_id,
             additional_messages=additional_messages,
             parameters=parameters,
-            app_id=app_id,
-            bot_id=bot_id,
             conversation_id=conversation_id,
             ext=ext,
             **kwargs,
@@ -190,38 +302,18 @@ class AsyncWorkflowsChatClient(object):
         workflow_id: str,
         additional_messages: Optional[List[Message]] = None,
         parameters: Optional[Dict[str, Any]] = None,
-        app_id: Optional[str] = None,
-        bot_id: Optional[str] = None,
         conversation_id: Optional[str] = None,
         ext: Optional[Dict[str, str]] = None,
         **kwargs,
     ) -> AsyncIterator[ChatEvent]:
         """
         执行对话流
-        可选 可选 如果对话流的输入中包含文件、图片等多模态内容，需要先上传多模态内容以获取文件 ID 或 URL 地址，再将其作为对话流的输入。
-        上传方式包括： 调用 上传文件 API，获取文件 ID，将此 ID 作为对话流的输入。
-        上传到第三方存储工具中，并获取一个公开可访问的 URL 地址，将此 URL 作为对话流的输入。
-        调用接口后，你可以从响应的 Done 事件中获得 debug_url，访问链接即可通过可视化界面查看对话流的试运行过程，其中包含每个执行节点的输入输出等详细信息，帮助你在线调试或排障。
-        debug_url 的访问有效期为 7 天，过期后将无法访问。
-        在智能体中执行资源库中的对话流 在扣子应用中执行资源库中的对话流 workflow_id 必选 必选 必选 必选 扣子应用中的对话流 必选 app_id 不传 bot_id 不传 执行已发布的对话流。
-        接口说明 对话流是基于对话场景的特殊工作流，专门用于处理对话类请求。
-        对话流通过对话的方式和用户交互，并完成复杂的业务逻辑。
-        在应用中添加对话流，将对话中的用户指令拆分为一个个步骤节点，并为其设计用户界面，你可以搭建出适用于移动端或网页端的对话式 AI 应用，实现自动化、智能化的对话流程。
-        关于对话流的详细说明可参考 工作流与对话流 。
-        此接口为流式响应模式，允许客户端在接收到完整的数据流之前就开始处理数据，例如在对话界面实时展示回复内容，减少客户端等待模型完整回复的时间。
-        此接口支持包括问答节点、输入节点等可能导致对话中断的节点，对话中断时只需再次调用对话流，在 additional_messages 中指定输入内容，即可继续对话。
-        此接口可用于调用空间资源库中的对话流，或扣子应用中的对话流。
-        调用这两种对话流时，入参不同： 限制说明 通过 API 方式执行对话流前，应确认此对话流已发布，执行从未发布过的对话流时会返回错误码 4200。
-        如果是扣子应用中的对话流，应先发布扣子应用为 API 服务；如果是空间资源库中的对话流，应先在资源库中发布对话流。
-        此接口暂不支持异步运行。
-        入参 必选 不传 conversation_id 可选
+
         :param workflow_id: required 待执行的对话流 ID，此对话流应已发布
-        :param additional_messages: required 对话中用户问题和历史消息
-        :param parameters: required 设置对话流输入参数中的自定义参数 (map[String]any)
-        :param app_id: 需要关联的扣子应用 ID
-        :param bot_id: 需要关联的智能体 ID
+        :param additional_messages: 对话中用户问题和历史消息
+        :param parameters: 设置对话流输入参数中的自定义参数 (map[String]any)
         :param conversation_id: 对话流对应的会话 ID
-        :param ext: 用于指定一些额外的字段，例如经纬度、用户ID等
+        :param ext: 用于指定一些额外的字段
         """
         url = f"{self._base_url}/v1/workflows/chat"
         headers: Optional[dict] = kwargs.get("headers")
@@ -230,8 +322,6 @@ class AsyncWorkflowsChatClient(object):
                 "workflow_id": workflow_id,
                 "additional_messages": [i.model_dump() for i in additional_messages] if additional_messages else [],
                 "parameters": parameters,
-                "app_id": app_id,
-                "bot_id": bot_id,
                 "conversation_id": conversation_id,
                 "ext": ext,
             }

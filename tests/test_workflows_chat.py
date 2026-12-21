@@ -25,7 +25,6 @@ def make_chat(conversation_id: str = "conversation_id", status: ChatStatus = Cha
     return Chat(
         id="id",
         conversation_id=conversation_id,
-        bot_id="bot_id",
         created_at=123,
         completed_at=123,
         failed_at=123,
@@ -72,7 +71,6 @@ class TestSyncWorkflowsChat:
         )
         stream = coze.workflows.chat.stream(
             workflow_id="workflow",
-            bot_id="bot",
             additional_messages=[Message.build_user_question_text("hello")],
             parameters={"k": "v"},
         )
@@ -81,7 +79,8 @@ class TestSyncWorkflowsChat:
         assert route.called
         body = json.loads(route.calls[0].request.content.decode())
         assert body["workflow_id"] == "workflow"
-        assert body["bot_id"] == "bot"
+        assert "bot_id" not in body
+        assert "app_id" not in body
         assert body["parameters"] == {"k": "v"}
         assert body["additional_messages"][0]["content"] == "hello"
 
@@ -89,7 +88,7 @@ class TestSyncWorkflowsChat:
         coze = Coze(auth=TokenAuth(token="token"))
 
         mock_logid = mock_workflows_chat_stream(respx_mock, read_file("testdata/workflows_chat_stream_resp.txt"))
-        stream = coze.workflows.chat.stream(workflow_id="workflow", bot_id="bot")
+        stream = coze.workflows.chat.stream(workflow_id="workflow")
 
         assert stream
         assert stream.response.logid == mock_logid
@@ -120,7 +119,7 @@ class TestSyncWorkflowsChat:
         coze = Coze(auth=TokenAuth(token="token"))
 
         mock_logid = mock_workflows_chat_stream(respx_mock, read_file("testdata/chat_error_resp.txt"))
-        stream = coze.workflows.chat.stream(workflow_id="workflow", bot_id="bot")
+        stream = coze.workflows.chat.stream(workflow_id="workflow")
         assert stream
         assert stream.response.logid is not None
         assert stream.response.logid == mock_logid
@@ -134,7 +133,7 @@ class TestSyncWorkflowsChat:
         mock_workflows_chat_stream_json_fail(respx_mock)
 
         with pytest.raises(CozeAPIError, match="code: 4000, msg: json fail"):
-            stream = coze.workflows.chat.stream(workflow_id="workflow", bot_id="bot")
+            stream = coze.workflows.chat.stream(workflow_id="workflow")
             assert stream
             list(stream)
 
@@ -142,7 +141,7 @@ class TestSyncWorkflowsChat:
         coze = Coze(auth=TokenAuth(token="token"))
 
         mock_logid = mock_workflows_chat_stream(respx_mock, read_file("testdata/chat_failed_resp.txt"))
-        stream = coze.workflows.chat.stream(workflow_id="workflow", bot_id="bot")
+        stream = coze.workflows.chat.stream(workflow_id="workflow")
         assert stream
         assert stream.response.logid is not None
         assert stream.response.logid == mock_logid
@@ -157,7 +156,7 @@ class TestSyncWorkflowsChat:
 
         mock_logid = mock_workflows_chat_stream(respx_mock, read_file("testdata/chat_invalid_resp.txt"))
 
-        stream = coze.workflows.chat.stream(workflow_id="workflow", bot_id="bot")
+        stream = coze.workflows.chat.stream(workflow_id="workflow")
         assert stream
         assert stream.response.logid is not None
         assert stream.response.logid == mock_logid
@@ -173,7 +172,7 @@ class TestAsyncWorkflowsChat:
         coze = AsyncCoze(auth=AsyncTokenAuth(token="token"))
 
         mock_workflows_chat_stream(respx_mock, read_file("testdata/workflows_chat_stream_resp.txt"))
-        stream = coze.workflows.chat.stream(workflow_id="workflow", bot_id="bot")
+        stream = coze.workflows.chat.stream(workflow_id="workflow")
         events = [event async for event in stream]
 
         assert stream
@@ -202,7 +201,7 @@ class TestAsyncWorkflowsChat:
         coze = AsyncCoze(auth=AsyncTokenAuth(token="token"))
 
         mock_workflows_chat_stream(respx_mock, read_file("testdata/chat_error_resp.txt"))
-        stream = coze.workflows.chat.stream(workflow_id="workflow", bot_id="bot")
+        stream = coze.workflows.chat.stream(workflow_id="workflow")
         assert stream
 
         with pytest.raises(Exception, match="error event"):
@@ -214,7 +213,7 @@ class TestAsyncWorkflowsChat:
         mock_workflows_chat_stream_json_fail(respx_mock)
 
         with pytest.raises(CozeAPIError, match="code: 4000, msg: json fail"):
-            stream = coze.workflows.chat.stream(workflow_id="workflow", bot_id="bot")
+            stream = coze.workflows.chat.stream(workflow_id="workflow")
             assert stream
             [event async for event in stream]
 
@@ -222,7 +221,7 @@ class TestAsyncWorkflowsChat:
         coze = AsyncCoze(auth=AsyncTokenAuth(token="token"))
 
         mock_workflows_chat_stream(respx_mock, read_file("testdata/chat_failed_resp.txt"))
-        stream = coze.workflows.chat.stream(workflow_id="workflow", bot_id="bot")
+        stream = coze.workflows.chat.stream(workflow_id="workflow")
         assert stream
 
         events = [event async for event in stream]
@@ -235,7 +234,7 @@ class TestAsyncWorkflowsChat:
 
         mock_workflows_chat_stream(respx_mock, read_file("testdata/chat_invalid_resp.txt"))
 
-        stream = coze.workflows.chat.stream(workflow_id="workflow", bot_id="bot")
+        stream = coze.workflows.chat.stream(workflow_id="workflow")
         assert stream
 
         event = [event async for event in stream][0]

@@ -40,8 +40,6 @@ def get_coze_api_token(workspace_id: Optional[str] = None) -> str:
 
 # Init the Coze client through the access_token.
 coze = Coze(auth=TokenAuth(token=get_coze_api_token()), base_url=get_coze_api_base())
-# coze bot id
-coze_bot_id = os.getenv("COZE_BOT_ID") or "input your bot id"
 conversation_id = os.getenv("COZE_CONVERSATION_ID") or "your_conversation_id"
 # Whether to print detailed logs
 is_debug = os.getenv("DEBUG")
@@ -77,24 +75,6 @@ def create_conversation_with_name():
     conversation = coze.conversations.create(name="我的测试会话")
 
     print(f"会话ID: {conversation.id}")
-    print(f"会话名称: {conversation.name}")
-
-    return conversation
-
-
-def create_conversation_with_bot():
-    """
-    创建绑定到特定Bot的会话
-    """
-    print("\n=== 创建绑定Bot的会话 ===")
-
-    # 这里使用一个示例Bot ID，实际使用时请替换为你的Bot ID
-    bot_id = os.getenv("COZE_BOT_ID") or "your_bot_id_here"
-
-    conversation = coze.conversations.create(bot_id=bot_id, name="绑定Bot的会话")
-
-    print(f"会话ID: {conversation.id}")
-    print(f"Bot ID: {conversation.bot_id}")
     print(f"会话名称: {conversation.name}")
 
     return conversation

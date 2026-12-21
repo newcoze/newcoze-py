@@ -8,13 +8,10 @@ from cozepy.util import remove_url_trailing_slash
 
 if TYPE_CHECKING:
     from .api_apps import APIAppsClient, AsyncAPIAppsClient
-    from .apps import AppsClient, AsyncAppsClient
     from .audio import AsyncAudioClient, AudioClient
     from .benefit_limitations import AsyncBenefitLimitationsClient, BenefitLimitationsClient
     from .benefits import AsyncBenefitsClient, BenefitsClient
     from .bill_tasks import AsyncBillTasksClient, BillTasksClient
-    from .bots import AsyncBotsClient, BotsClient
-    from .chat import AsyncChatClient, ChatClient
     from .connectors import AsyncConnectorsClient, ConnectorsClient
     from .conversations import AsyncConversationsClient, ConversationsClient
     from .datasets import AsyncDatasetsClient, DatasetsClient
@@ -22,7 +19,6 @@ if TYPE_CHECKING:
     from .files import AsyncFilesClient, FilesClient
     from .folders import AsyncFoldersClient, FoldersClient
     from .knowledge import AsyncKnowledgeClient, KnowledgeClient  # deprecated
-    from .templates import AsyncTemplatesClient, TemplatesClient
     from .users import AsyncUsersClient, UsersClient
     from .variables import AsyncVariablesClient, VariablesClient
     from .websockets import AsyncWebsocketsClient, WebsocketsClient
@@ -42,35 +38,23 @@ class Coze(object):
         self._requester = Requester(auth=auth, sync_client=http_client)
 
         # service client
-        self._bots: Optional[BotsClient] = None
         self._workspaces: Optional[WorkspacesClient] = None
         self._conversations: Optional[ConversationsClient] = None
-        self._chat: Optional[ChatClient] = None
         self._connectors: Optional[ConnectorsClient] = None
         self._files: Optional[FilesClient] = None
         self._workflows: Optional[WorkflowsClient] = None
         self._knowledge: Optional[KnowledgeClient] = None  # deprecated
         self._datasets: Optional[DatasetsClient] = None
         self._audio: Optional[AudioClient] = None
-        self._templates: Optional[TemplatesClient] = None
         self._users: Optional[UsersClient] = None
         self._websockets: Optional[WebsocketsClient] = None
         self._variables: Optional[VariablesClient] = None
-        self._apps: Optional[AppsClient] = None
         self._enterprises: Optional[EnterprisesClient] = None
         self._api_apps: Optional[APIAppsClient] = None
         self._folders: Optional[FoldersClient] = None
         self._benefit_limitations: Optional[BenefitLimitationsClient] = None
         self._benefits: Optional[BenefitsClient] = None
         self._bill_tasks: Optional[BillTasksClient] = None
-
-    @property
-    def bots(self) -> "BotsClient":
-        if not self._bots:
-            from cozepy.bots import BotsClient
-
-            self._bots = BotsClient(self._base_url, self._requester)
-        return self._bots
 
     @property
     def workspaces(self) -> "WorkspacesClient":
@@ -87,14 +71,6 @@ class Coze(object):
 
             self._conversations = ConversationsClient(self._base_url, self._requester)
         return self._conversations
-
-    @property
-    def chat(self) -> "ChatClient":
-        if not self._chat:
-            from cozepy.chat import ChatClient
-
-            self._chat = ChatClient(self._base_url, self._requester)
-        return self._chat
 
     @property
     def files(self) -> "FilesClient":
@@ -143,14 +119,6 @@ class Coze(object):
         return self._audio
 
     @property
-    def templates(self) -> "TemplatesClient":
-        if not self._templates:
-            from .templates import TemplatesClient
-
-            self._templates = TemplatesClient(self._base_url, self._requester)
-        return self._templates
-
-    @property
     def users(self) -> "UsersClient":
         if not self._users:
             from .users import UsersClient
@@ -173,14 +141,6 @@ class Coze(object):
 
             self._variables = VariablesClient(self._base_url, self._requester)
         return self._variables
-
-    @property
-    def apps(self) -> "AppsClient":
-        if not self._apps:
-            from .apps import AppsClient
-
-            self._apps = AppsClient(self._base_url, self._requester)
-        return self._apps
 
     @property
     def enterprises(self) -> "EnterprisesClient":
@@ -259,8 +219,6 @@ class AsyncCoze(object):
         self._requester = Requester(auth=auth, async_client=http_client)
 
         # service client
-        self._bots: Optional[AsyncBotsClient] = None
-        self._chat: Optional[AsyncChatClient] = None
         self._connectors: Optional[AsyncConnectorsClient] = None
         self._conversations: Optional[AsyncConversationsClient] = None
         self._files: Optional[AsyncFilesClient] = None
@@ -269,33 +227,15 @@ class AsyncCoze(object):
         self._workflows: Optional[AsyncWorkflowsClient] = None
         self._workspaces: Optional[AsyncWorkspacesClient] = None
         self._audio: Optional[AsyncAudioClient] = None
-        self._templates: Optional[AsyncTemplatesClient] = None
         self._users: Optional[AsyncUsersClient] = None
         self._websockets: Optional[AsyncWebsocketsClient] = None
         self._variables: Optional[AsyncVariablesClient] = None
-        self._apps: Optional[AsyncAppsClient] = None
         self._enterprises: Optional[AsyncEnterprisesClient] = None
         self._api_apps: Optional[AsyncAPIAppsClient] = None
         self._folders: Optional[AsyncFoldersClient] = None
         self._benefit_limitations: Optional[AsyncBenefitLimitationsClient] = None
         self._benefits: Optional[AsyncBenefitsClient] = None
         self._bill_tasks: Optional[AsyncBillTasksClient] = None
-
-    @property
-    def bots(self) -> "AsyncBotsClient":
-        if not self._bots:
-            from cozepy.bots import AsyncBotsClient
-
-            self._bots = AsyncBotsClient(self._base_url, self._requester)
-        return self._bots
-
-    @property
-    def chat(self) -> "AsyncChatClient":
-        if not self._chat:
-            from cozepy.chat import AsyncChatClient
-
-            self._chat = AsyncChatClient(self._base_url, self._requester)
-        return self._chat
 
     @property
     def conversations(self) -> "AsyncConversationsClient":
@@ -360,14 +300,6 @@ class AsyncCoze(object):
         return self._audio
 
     @property
-    def templates(self) -> "AsyncTemplatesClient":
-        if not self._templates:
-            from .templates import AsyncTemplatesClient
-
-            self._templates = AsyncTemplatesClient(self._base_url, self._requester)
-        return self._templates
-
-    @property
     def users(self) -> "AsyncUsersClient":
         if not self._users:
             from .users import AsyncUsersClient
@@ -390,14 +322,6 @@ class AsyncCoze(object):
 
             self._variables = AsyncVariablesClient(self._base_url, self._requester)
         return self._variables
-
-    @property
-    def apps(self) -> "AsyncAppsClient":
-        if not self._apps:
-            from .apps import AsyncAppsClient
-
-            self._apps = AsyncAppsClient(self._base_url, self._requester)
-        return self._apps
 
     @property
     def enterprises(self) -> "AsyncEnterprisesClient":

@@ -11,12 +11,8 @@ from cozepy import (  # noqa
     COZE_CN_BASE_URL,
     AsyncCoze,
     AsyncHTTPClient,
-    ChatEventType,
-    ChatStatus,
     Coze,
     DeviceOAuthApp,
-    Message,
-    MessageContentType,
     SyncHTTPClient,
     TokenAuth,
 )

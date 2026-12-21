@@ -110,10 +110,9 @@ class TestSyncConversation:
     def test_sync_conversations_create(self, respx_mock):
         coze = Coze(auth=TokenAuth(token="token"))
 
-        bot_id = random_hex(10)
         mock_conversation = mock_create_conversations(respx_mock)
 
-        res = coze.conversations.create(bot_id=bot_id)
+        res = coze.conversations.create()
         assert res
         assert res.response.logid == mock_conversation.response.logid
         assert res.id == mock_conversation.id
@@ -122,12 +121,11 @@ class TestSyncConversation:
     def test_sync_conversations_create_with_name_and_connector(self, respx_mock):
         coze = Coze(auth=TokenAuth(token="token"))
 
-        bot_id = random_hex(10)
         name = "测试会话名称"
         connector_id = "1024"
         mock_conversation = mock_create_conversations(respx_mock)
 
-        res = coze.conversations.create(bot_id=bot_id, name=name, connector_id=connector_id)
+        res = coze.conversations.create(name=name, connector_id=connector_id)
         assert res
         assert res.response.logid == mock_conversation.response.logid
         assert res.id == mock_conversation.id
@@ -142,7 +140,7 @@ class TestSyncConversation:
             mock_list_conversations(respx_mock, total, page=idx + 1)
 
         # no iter
-        resp = coze.conversations.list(bot_id="bot id", page_size=1)
+        resp = coze.conversations.list(page_size=1)
         assert resp
         assert resp.has_more is True
 
@@ -216,10 +214,9 @@ class TestAsyncConversation:
     async def test_async_conversations_create(self, respx_mock):
         coze = AsyncCoze(auth=AsyncTokenAuth(token="token"))
 
-        bot_id = random_hex(10)
         mock_conversation = mock_create_conversations(respx_mock)
 
-        res = await coze.conversations.create(bot_id=bot_id)
+        res = await coze.conversations.create()
         assert res
         assert res.response.logid == mock_conversation.response.logid
         assert res.id == mock_conversation.id
@@ -228,12 +225,11 @@ class TestAsyncConversation:
     async def test_async_conversations_create_with_name_and_connector(self, respx_mock):
         coze = AsyncCoze(auth=AsyncTokenAuth(token="token"))
 
-        bot_id = random_hex(10)
         name = "测试会话名称"
         connector_id = "1024"
         mock_conversation = mock_create_conversations(respx_mock)
 
-        res = await coze.conversations.create(bot_id=bot_id, name=name, connector_id=connector_id)
+        res = await coze.conversations.create(name=name, connector_id=connector_id)
         assert res
         assert res.response.logid == mock_conversation.response.logid
         assert res.id == mock_conversation.id
@@ -248,7 +244,7 @@ class TestAsyncConversation:
             mock_list_conversations(respx_mock, total, page=idx + 1)
 
         # no iter
-        resp = await coze.conversations.list(bot_id="bot id", page_size=1)
+        resp = await coze.conversations.list(page_size=1)
         assert resp
         assert resp.has_more is True
 

@@ -41,13 +41,10 @@ def get_coze_api_token(workspace_id: Optional[str] = None) -> str:
 # Init the Coze client through the access_token.
 coze = Coze(auth=TokenAuth(token=get_coze_api_token()), base_url=get_coze_api_base())
 
-# Invoke the create interface to create a bot in the draft status.
+# Invoke a workflow run request and handle CozeAPIError.
 try:
-    bot = coze.bots.create(
-        # The bot should exist under a space and your space id needs configuration.
-        space_id="workspace id",
-        # Bot name
-        name="translator bot",
+    workflow = coze.workflows.runs.create(
+        workflow_id="workflow id",
     )
 except CozeAPIError as e:
     print(e.code, e.msg, e.logid)

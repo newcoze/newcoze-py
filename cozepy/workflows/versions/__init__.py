@@ -1,9 +1,15 @@
 from typing import List, Optional
 
-from cozepy.bots import PublishStatus
-from cozepy.model import AsyncTokenPaged, CozeModel, HTTPRequest, TokenPaged, TokenPagedResponse
+from cozepy.model import AsyncTokenPaged, CozeModel, DynamicStrEnum, HTTPRequest, TokenPaged, TokenPagedResponse
 from cozepy.request import Requester
 from cozepy.util import dump_exclude_none, remove_url_trailing_slash
+
+
+class PublishStatus(DynamicStrEnum):
+    ALL = "all"  # 所有版本，且数据为最新草稿版本
+    PUBLISHED_ONLINE = "published_online"  # 已发布的最新线上版本
+    PUBLISHED_DRAFT = "published_draft"  # 已发布的最新草稿版本
+    UNPUBLISHED_DRAFT = "unpublished_draft"  # 未发布的最新草稿版本
 
 
 class WorkflowUserInfo(CozeModel):

@@ -2,7 +2,6 @@ from cozepy.request import Requester
 from cozepy.util import http_base_url_to_ws, remove_url_trailing_slash
 
 from .audio import AsyncWebsocketsAudioClient, WebsocketsAudioClient
-from .chat import AsyncWebsocketsChatBuildClient, WebsocketsChatBuildClient
 
 
 class WebsocketsClient(object):
@@ -17,13 +16,6 @@ class WebsocketsClient(object):
             requester=self._requester,
         )
 
-    @property
-    def chat(self) -> WebsocketsChatBuildClient:
-        return WebsocketsChatBuildClient(
-            base_url=self._base_url,
-            requester=self._requester,
-        )
-
 
 class AsyncWebsocketsClient(object):
     def __init__(self, base_url: str, requester: Requester):
@@ -33,13 +25,6 @@ class AsyncWebsocketsClient(object):
     @property
     def audio(self) -> AsyncWebsocketsAudioClient:
         return AsyncWebsocketsAudioClient(
-            base_url=self._base_url,
-            requester=self._requester,
-        )
-
-    @property
-    def chat(self) -> AsyncWebsocketsChatBuildClient:
-        return AsyncWebsocketsChatBuildClient(
             base_url=self._base_url,
             requester=self._requester,
         )

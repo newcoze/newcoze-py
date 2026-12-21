@@ -12,7 +12,6 @@ from pydantic import BaseModel
 
 from cozepy import (
     COZE_CN_BASE_URL,
-    Bot,
     Coze,
     CreateDatasetResp,
     Dataset,
@@ -24,7 +23,6 @@ from cozepy import (
     DocumentSourceInfo,
     OAuthToken,
     Photo,
-    TemplateEntityType,
     TokenAuth,
     Voice,
     Workspace,
@@ -187,49 +185,6 @@ class DeviceAuth(object):
         return f"coze_token_{self._client_id}.json"
 
 
-class RichBot(Bot):
-    def __init__(self, bot: Bot):
-        super().__init__(**bot.model_dump())
-
-    def print(self, json_output: bool):
-        if json_output:
-            print(self.model_dump_json())
-            return
-
-        console.print(
-            """[bold blue]Bot Info[/bold blue]
-[yellow]Name:[/yellow] {name}
-[yellow]Description:[/yellow] {description}
-[yellow]Version:[/yellow] {version}
-[yellow]Create Time:[/yellow] {create_time}
-[yellow]Update Time:[/yellow] {update_time}
-[yellow]Mode:[/yellow] {bot_mode}
-[yellow]Icon URL:[/yellow] [link={icon_url}]{icon_url}[/link]
-[yellow]Prompt:[/yellow]
-  [green]{prompt}[/green]
-[yellow]Onboarding:[/yellow]
-  [yellow]Prologue:[/yellow] [cyan]{prologue}[/cyan]
-  [yellow]Questions:[/yellow] [cyan]{suggested_questions}[/cyan]
-[yellow]Model:[/yellow]
-  [yellow]ID:[/yellow] [cyan]{model_id}[/cyan]
-  [yellow]Name:[/yellow] [cyan]{model_name}[/cyan]
-""".format(
-                name=self.name,
-                description=self.description or "[italic]-[/italic]",
-                version=self.version,
-                create_time=self.create_time,
-                update_time=self.update_time,
-                bot_mode={0: "Single Agent", 1: "Multi Agent", 2: "Workflow as Agent"}[self.bot_mode],
-                icon_url=self.icon_url,
-                prompt=self.prompt_info.prompt or "[italic]-[/italic]",
-                prologue=self.onboarding_info.prologue or "[italic]-[/italic]",
-                suggested_questions=self.onboarding_info.suggested_questions or "[italic]-[/italic]",
-                model_id=self.model_info.model_id or "[italic]-[/italic]",
-                model_name=self.model_info.model_name or "[italic]-[/italic]",
-            )
-        )
-
-
 class RichWorkspaceList(object):
     def __init__(self, workspaces: List[Workspace], total: int, page: int, size: int):
         self._workspaces = workspaces
@@ -264,46 +219,6 @@ class RichWorkspaceList(object):
                 "page": self._page,
                 "size": self._size,
                 "items": [ws.model_dump(mode="json") for ws in self._workspaces],
-            },
-            indent=2,
-            ensure_ascii=False,
-        )
-
-
-class RichBotList(object):
-    def __init__(self, bots: List[Bot], total: int, page: int, size: int):
-        self._bots = bots
-        self._total = total
-        self._page = page
-        self._size = size
-
-    def print(self, json_output: bool = False):
-        if json_output:
-            print(self._get_json())
-            return
-
-        console.print(self._get_table())
-        console.print(f"Total: {self._total} | Page: {self._page} | Size: {self._size}")
-
-    def _get_table(self) -> Table:
-        table = Table(show_header=True, header_style="bold magenta")
-        table.add_column("ID", style="dim")
-        table.add_column("Name")
-        table.add_column("Description")
-        table.add_column("Publish Time")
-
-        for bot in self._bots:
-            table.add_row(bot.bot_id, bot.bot_name, bot.description or "-", bot.publish_time)
-
-        return table
-
-    def _get_json(self) -> str:
-        return json.dumps(
-            {
-                "total": self._total,
-                "page": self._page,
-                "size": self._size,
-                "items": [bot.model_dump(mode="json") for bot in self._bots],
             },
             indent=2,
             ensure_ascii=False,
@@ -530,42 +445,6 @@ class CozeAPI(object):
 
         return RichWorkspaceList(workspaces, workspaces_page.total, page, size)
 
-    def list_bots(
-        self,
-        workspace_id: str,
-        page: int = 1,
-        size: int = 10,
-        all_pages: bool = False,
-        name_filter: Optional[str] = None,
-    ) -> RichBotList:
-        """List bots in a workspace"""
-        bots_page = self.client.bots.list(space_id=workspace_id, page_num=page, page_size=size)
-        if all_pages:
-            bots = [bot for bot in bots_page]
-        else:
-            bots = bots_page.items
-
-        for bot in bots:
-            self._set_bot_cache(bot)
-
-        if name_filter:
-            bots = [bot for bot in bots if name_filter.lower() in bot.bot_name.lower()]
-
-        return RichBotList(bots, bots_page.total, page, size)
-
-    def retrieve_bot(self, workspace_id: str, bot_id: str) -> Bot:
-        """Show bot details"""
-        workspace = self._get_workspace_cache(workspace_id)
-        if not workspace:
-            raise Exception(f"Workspace not found: {workspace_id}")
-
-        # Get bot
-        bot = self.client.bots.retrieve(bot_id=bot_id)
-        if not bot:
-            raise Exception(f"Bot not found: {bot_id}")
-
-        return bot
-
     def list_voices(
         self,
         page: int = 1,
@@ -780,12 +659,6 @@ class CozeAPI(object):
     def _get_workspace_cache(self, workspace_id: str) -> Optional[Workspace]:
         return self._file_cache.get_typed(f"workspace_{workspace_id}.json", Workspace)
 
-    def _set_bot_cache(self, bot: Bot):
-        self._file_cache.set_typed(f"bot_{bot.bot_id}.json", bot)
-
-    def _get_bot_cache(self, bot_id: str) -> Optional[Bot]:
-        return self._file_cache.get_typed(f"bot_{bot_id}.json", Bot)
-
     def _set_voice_cache(self, voice: Voice):
         self._file_cache.set_typed(f"voice_{voice.voice_id}.json", voice)
 
@@ -846,7 +719,7 @@ def workspace():
 @click.option("--page", default=1, help="page number")
 @click.option("--size", default=10, help="page size")
 @click.option("--json", "json_output", is_flag=True, help="output in json format")
-@click.option("--all", "all_pages", is_flag=True, help="get all bots")
+@click.option("--all", "all_pages", is_flag=True, help="get all workspaces")
 @click.option("--name", "name_filter", help="filter by name")
 @click.option(
     "--type", "workspace_type", help="workspace type", type=click.Choice([WorkspaceType.PERSONAL, WorkspaceType.TEAM])
@@ -858,44 +731,6 @@ def list_workspaces(
     try:
         res = coze.list_workspaces(page, size, all_pages, name_filter, workspace_type)
         res.print(json_output)
-    except Exception as e:
-        console.print(f"[red]Error: {str(e)}[/red]")
-
-
-"""bot"""
-
-
-@cli.group()
-def bot():
-    """Bot"""
-    pass
-
-
-@bot.command("list")
-@click.option("--workspace_id", "workspace_id", help="Workspace ID")
-@click.option("--page", default=1, help="page number")
-@click.option("--size", default=10, help="page size")
-@click.option("--json", "json_output", is_flag=True, help="output in json format")
-@click.option("--all", "all_pages", is_flag=True, help="get all bots")
-@click.option("--name", "name_filter", help="filter by name")
-def list_bots(workspace_id: str, page: int, size: int, json_output: bool, all_pages: bool, name_filter: Optional[str]):
-    """List all bots in a workspace"""
-    try:
-        res = coze.list_bots(workspace_id, page, size, all_pages, name_filter)
-        res.print(json_output)
-    except Exception as e:
-        console.print(f"[red]Error: {str(e)}[/red]")
-
-
-@bot.command("retrieve")
-@click.option("--workspace_id", "workspace_id", help="Workspace ID")
-@click.option("--bot_id", "bot_id", help="Bot ID")
-@click.option("--json", "json_output", is_flag=True, help="output in json format")
-def retrieve_bot(workspace_id: str, bot_id: str, json_output: bool):
-    """Retrieve bot details"""
-    try:
-        bot = coze.retrieve_bot(workspace_id, bot_id)
-        RichBot(bot).print(json_output)
     except Exception as e:
         console.print(f"[red]Error: {str(e)}[/red]")
 
@@ -1128,35 +963,6 @@ def update_dataset_image(dataset_id: str, document_id: str, caption: str):
         console.print(f"[red]Error: {str(e)}[/red]")
 
 
-"""template"""
-
-
-@cli.group()
-def template():
-    """Template"""
-    pass
-
-
-@template.command("duplicate")
-@click.argument("template_id")
-@click.argument("workspace_id")
-@click.option("--name", "name", help="Template name")
-def duplicate_template(template_id: str, workspace_id: str, name: Optional[str]):
-    """Duplicate a template"""
-    try:
-        res = coze._auth.client().templates.duplicate(
-            template_id=template_id,
-            workspace_id=workspace_id,
-            name=name,
-        )
-        console.print(f"[green]Template duplicated: {res.entity_id}, {res.entity_type}[/green]")
-        if res.entity_type == TemplateEntityType.AGENT:
-            agent_url = f"https://www.coze.cn/space/{workspace_id}/bot/{res.entity_id}"
-            console.print(f"[green]Agent URL: {agent_url}[/green]")
-    except Exception as e:
-        console.print(f"[red]Error: {str(e)}[/red]")
-
-
 """files"""
 
 
@@ -1192,18 +998,12 @@ if __name__ == "__main__":
     # alias
     alias first_workspace="./examples/cli.py workspace list --json | jq '.items[0].id' -r"
     alias personal_workspace="./examples/cli.py workspace list --type personal --json | jq '.items[0].id' -r"
-    alias first_bot="./examples/cli.py bot list --workspace_id `personal_workspace` --json | jq '.items[0].bot_id' -r"
 
     # workspace
     ## list workspaces
     ./examples/cli.py workspace list --page 1 --size 10 --json
     ## get personal workspace id
     ./examples/cli.py workspace list --type personal --json | jq '.items[0].id' -r
-    # bot
-    ## list personal workspace bots
-    ./examples/cli.py bot list --workspace_id `get_personal_workspace` --page 1 --size 10 --json
-    ## get bot details
-    ./examples/cli.py bot retrieve --workspace_id 1234567890 --bot_id 1234567890 --json
     # dataset
     ## list datasets
     ./examples/cli.py dataset list --space_id 1234567890 --page 1 --size 10 --json

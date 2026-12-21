@@ -56,50 +56,13 @@ pip install cozepy
         <td><a href="./examples/auth_pat.py">examples/auth_pat.py</a></td>
     </tr>
     <tr>
-        <td rowspan="4">Websockets</td>
+        <td rowspan="2">Websockets</td>
         <td>Audio Speech by Websocket</td>
         <td><a href="./examples/websockets_audio_speech.py">examples/websockets_audio_speech.py</a></td>
     </tr>
     <tr>
         <td>Audio Transcription by Websocket</td>
         <td><a href="./examples/websockets_audio_transcriptions.py">examples/websockets_audio_transcriptions.py</a></td>
-    </tr>
-    <tr>
-        <td>Audio Chat by Websocket</td>
-        <td><a href="./examples/websockets_chat.py">examples/websockets_chat.py</a></td>
-    </tr>
-    <tr>
-        <td>Audio Chat Realtime by Websocket</td>
-        <td><a href="./examples/websockets_chat_realtime_gui.py">examples/websockets_chat_realtime_gui.py</a></td>
-    </tr>
-    <tr>
-        <td rowspan="7">Bot Chat</td>
-        <td>Bot Chat with Stream</td>
-        <td><a href="./examples/chat_stream.py">examples/chat_stream.py</a></td>
-    </tr>
-    <tr>
-        <td>Bot Chat without Stream</td>
-        <td><a href="./examples/chat_no_stream.py">examples/chat_no_stream.py</a></td>
-    </tr>
-    <tr>
-        <td>Bot Chat with Conversation</td>
-        <td><a href="./examples/chat_conversation_stream.py">examples/chat_conversation_stream.py</a></td>
-    </tr>
-    <tr>
-        <td>Bot Chat with Image</td>
-        <td><a href="./examples/chat_multimode_stream.py">examples/chat_multimode_stream.py</a></td>
-    </tr>
-    <tr>
-        <td>Bot Chat with Audio</td>
-        <td><a href="./examples/chat_simple_audio.py">examples/chat_simple_audio.py</a></td>
-    </tr>
-    <tr>
-        <td>Bot Chat with Audio One-One</td>
-        <td><a href="./examples/chat_oneonone_audio.py">examples/chat_oneonone_audio.py</a></td>
-    </tr>
-    <tr>
-        <td>Bot Chat With Local Plugin</td>
-        <td><a href="./examples/chat_local_plugin.py">examples/chat_local_plugin.py</a></td>
     </tr>
     <tr>
         <td rowspan="6">Workflow Run & Chat</td>
@@ -146,19 +109,9 @@ pip install cozepy
         <td><a href="./examples/audio.py">examples/audio.py</a></td>
     </tr>
     <tr>
-        <td rowspan="1">Bot</td>
-        <td>Publish Bot</td>
-        <td><a href="./examples/bot_publish.py">examples/bot_publish.py</a></td>
-    </tr>
-    <tr>
         <td rowspan="1">File</td>
         <td>Upload File</td>
         <td><a href="./examples/files_upload.py">examples/files_upload.py</a></td>
-    </tr>
-    <tr>
-        <td rowspan="1">template</td>
-        <td>Duplicate Template</td>
-        <td><a href="./examples/template_duplicate.py">examples/template_duplicate.py</a></td>
     </tr>
     <tr>
         <td rowspan="1">User</td>
@@ -226,56 +179,17 @@ coze api access_token can also be generated via the OAuth App. For details, refe
 - [PKCE OAuth](./examples/auth_oauth_pkce.py)
 - [Device OAuth](./examples/auth_oauth_device.py)
 
-### Bot Chat
-
-Create your bot in Coze and extract the bot ID from the URL (the final numeric segment).
-
-Use `coze.chat.stream` for real-time streaming conversations. This method returns a Chat Iterator that yields events as they occur—simply iterate through the stream to process each event.
-
-```python
-import os
-
-from cozepy import Coze, TokenAuth, Message, ChatEventType, COZE_CN_BASE_URL
-
-# initialize client
-coze_api_token = os.getenv("COZE_API_TOKEN")
-coze_api_base = os.getenv("COZE_API_BASE") or COZE_CN_BASE_URL
-coze = Coze(auth=TokenAuth(coze_api_token), base_url=coze_api_base)
-
-# The return values of the streaming interface can be iterated immediately.
-for event in coze.chat.stream(
-        # id of bot
-        bot_id='bot_id',
-        # id of user, Note: The user_id here is specified by the developer, for example, it can be the
-        # business id in the developer system, and does not include the internal attributes of coze.
-        user_id='user_id',
-        # user input
-        additional_messages=[Message.build_user_question_text("How are you?")]
-        # conversation id, for Chaining conversation context
-        # conversation_id='<conversation_id>',
-):
-    if event.event == ChatEventType.CONVERSATION_MESSAGE_DELTA:
-        print(event.message.content, end="")
-
-    if event.event == ChatEventType.CONVERSATION_CHAT_COMPLETED:
-        print()
-        print("token usage:", event.chat.usage.token_count)
-```
-
 ### Workflow Chat
 
-Execute workflows directly through the SDK for powerful automation capabilities.
+Execute workflows directly using a Space-bound API Key and `workflow_id`.
 
 ```python
-
 import os
 
 from cozepy import TokenAuth, ChatEventType, Coze, COZE_CN_BASE_URL, Message
 
 # Get the workflow id
 workflow_id = os.getenv("COZE_WORKFLOW_ID") or "workflow id"
-# Get the bot id
-bot_id = os.getenv("COZE_BOT_ID")
 
 # initialize client
 coze_api_token = os.getenv("COZE_API_TOKEN")
@@ -284,12 +198,8 @@ coze = Coze(auth=TokenAuth(coze_api_token), base_url=coze_api_base)
 
 conversation = coze.conversations.create()
 
-# Call the coze.chat.stream method to create a chat. The create method is a streaming
-# chat and will return a Chat Iterator. Developers should iterate the iterator to get
-# chat event and handle them.
 for event in coze.workflows.chat.stream(
         workflow_id=workflow_id,
-        bot_id=bot_id,
         conversation_id=conversation.id,
         additional_messages=[
             Message.build_user_question_text("How are you?"),
@@ -303,97 +213,6 @@ for event in coze.workflows.chat.stream(
         print("token usage:", event.chat.usage.token_count)
 ```
 
-### Real-time Audio Chat with WebSocket
-
-```python
-import asyncio
-import os
-
-from cozepy import (
-    AsyncTokenAuth,
-    COZE_CN_BASE_URL,
-    AsyncCoze,
-    AsyncWebsocketsChatClient,
-    AsyncWebsocketsChatEventHandler,
-    AudioFormat,
-    ConversationAudioDeltaEvent,
-    ConversationChatCompletedEvent,
-    ConversationChatCreatedEvent,
-    ConversationMessageDeltaEvent,
-    InputAudioBufferAppendEvent,
-)
-from cozepy.log import log_info
-from cozepy.util import write_pcm_to_wav_file
-
-
-class AsyncWebsocketsChatEventHandlerSub(AsyncWebsocketsChatEventHandler):
-    delta = []
-
-    async def on_conversation_chat_created(self, cli: AsyncWebsocketsChatClient, event: ConversationChatCreatedEvent):
-        log_info("[examples] asr completed, logid=%s", event.detail.logid)
-
-    async def on_conversation_message_delta(self, cli: AsyncWebsocketsChatClient, event: ConversationMessageDeltaEvent):
-        print("Received:", event.data.content)
-
-    async def on_conversation_audio_delta(self, cli: AsyncWebsocketsChatClient, event: ConversationAudioDeltaEvent):
-        self.delta.append(event.data.get_audio())
-
-    async def on_conversation_chat_completed(
-        self, cli: "AsyncWebsocketsChatClient", event: ConversationChatCompletedEvent
-    ):
-        log_info("[examples] Saving audio data to output.wav")
-        write_pcm_to_wav_file(b"".join(self.delta), "output.wav")
-
-
-def wrap_coze_speech_to_iterator(coze: AsyncCoze, text: str):
-    async def iterator():
-        voices = await coze.audio.voices.list()
-        content = await coze.audio.speech.create(
-            input=text,
-            voice_id=voices.items[0].voice_id,
-            response_format=AudioFormat.WAV,
-            sample_rate=24000,
-        )
-        for data in content._raw_response.iter_bytes(chunk_size=1024):
-            yield data
-
-    return iterator
-
-
-async def main():
-    coze_api_token = os.getenv("COZE_API_TOKEN")
-    coze_api_base = os.getenv("COZE_API_BASE") or COZE_CN_BASE_URL
-    coze = AsyncCoze(auth=AsyncTokenAuth(coze_api_token), base_url=coze_api_base)
-
-    bot_id = os.getenv("COZE_BOT_ID")
-    text = os.getenv("COZE_TEXT") or "How Are you?"
-
-    # Initialize Audio
-    speech_stream = wrap_coze_speech_to_iterator(coze, text)
-
-    chat = coze.websockets.chat.create(
-        bot_id=bot_id,
-        on_event=AsyncWebsocketsChatEventHandlerSub(),
-    )
-
-    # Create and connect WebSocket client
-    async with chat() as client:
-        # Read and send audio data
-        async for delta in speech_stream():
-            await client.input_audio_buffer_append(
-                InputAudioBufferAppendEvent.Data.model_validate(
-                    {
-                        "delta": delta,
-                    }
-                )
-            )
-        await client.input_audio_buffer_complete()
-        await client.wait()
-
-
-asyncio.run(main())
-```
-
 ### Request Debugging with LogID
 
 Every SDK request includes a unique log ID for debugging purposes. Retrieve this ID from any response object to troubleshoot issues with Coze support.
@@ -404,17 +223,17 @@ from cozepy import Coze, TokenAuth
 
 coze = Coze(auth=TokenAuth(os.getenv("COZE_API_TOKEN")))
 
-bot = coze.bots.retrieve(bot_id='bot id')
-print(bot.response.logid) # support for CozeModel
+workflow_info = coze.workflows.retrieve(workflow_id='workflow id')
+print(workflow_info.response.logid)  # support for CozeModel
 
-stream = coze.chat.stream(bot_id='bot id', user_id='user id')
-print(stream.response.logid) # support for stream
+stream = coze.workflows.runs.stream(workflow_id='workflow id')
+print(stream.response.logid)  # support for stream
 
 workspaces = coze.workspaces.list()
-print(workspaces.response.logid) # support for paged
+print(workspaces.response.logid)  # support for paged
 
-messages = coze.chat.messages.list(conversation_id='conversation id', chat_id='chat id')
-print(messages.response.logid) # support for list(simple list, not paged)
+res = coze.variables.retrieve(connector_uid='connector uid', keywords=['name'])
+print(res.response.logid)  # support for list(simple list, not paged)
 ```
 
 
@@ -425,7 +244,7 @@ Leverage full async/await support via `httpx.AsyncClient`. Simply swap `Coze` fo
 import os
 import asyncio
 
-from cozepy import AsyncTokenAuth, Message, AsyncCoze, COZE_CN_BASE_URL
+from cozepy import AsyncTokenAuth, AsyncCoze, COZE_CN_BASE_URL
 
 # Get an access_token through personal access token or oauth.
 coze_api_token = os.getenv("COZE_API_TOKEN")
@@ -436,17 +255,13 @@ coze_api_base = os.getenv("COZE_API_BASE") or COZE_CN_BASE_URL
 # init coze with token and base_url
 coze = AsyncCoze(auth=AsyncTokenAuth(coze_api_token), base_url=coze_api_base)
 
+
 async def main() -> None:
-    chat = await coze.chat.create(
-        bot_id='bot id',
-        # id of user, Note: The user_id here is specified by the developer, for example, it can be the business id in the developer system, and does not include the internal attributes of coze.
-        user_id='user id',
-        additional_messages=[
-            Message.build_user_question_text('how are you?'),
-            Message.build_assistant_answer('I am fine, thank you.')
-        ],
+    result = await coze.workflows.runs.create(
+        workflow_id='workflow id',
+        parameters={'input_key': 'input value'},
     )
-    print('chat', chat)
+    print('result', result)
 
 
 asyncio.run(main())
@@ -454,30 +269,7 @@ asyncio.run(main())
 
 ### Streaming Support
 
-Both bot conversations and workflow executions offer real-time streaming capabilities for responsive user experiences.
-
-chat streaming example:
-
-```python
-import os
-from cozepy import Coze, TokenAuth, ChatEventType, Message
-
-coze = Coze(auth=TokenAuth(os.getenv("COZE_API_TOKEN")))
-
-stream = coze.chat.stream(
-    bot_id='bot id',
-    # id of user, Note: The user_id here is specified by the developer, for example, it can be the
-    # business id in the developer system, and does not include the internal attributes of coze.
-    user_id='user id',
-    additional_messages=[
-        Message.build_user_question_text('how are you?'),
-        Message.build_assistant_answer('I am fine, thank you.')
-    ],
-)
-for event in stream:
-    if event.event == ChatEventType.CONVERSATION_MESSAGE_DELTA:
-        print('got message delta:', event.message.content)
-```
+Workflow executions and workflow chats offer real-time streaming capabilities for responsive user experiences.
 
 workflow streaming example:
 
@@ -523,14 +315,10 @@ coze = AsyncCoze(auth=AsyncTokenAuth(os.getenv("COZE_API_TOKEN")))
 
 
 async def main():
-    stream = coze.chat.stream(
-        bot_id='bot id',
-        # id of user, Note: The user_id here is specified by the developer, for example, it can be the
-        # business id in the developer system, and does not include the internal attributes of coze.
-        user_id='user id',
+    stream = coze.workflows.chat.stream(
+        workflow_id='workflow id',
         additional_messages=[
             Message.build_user_question_text('how are you?'),
-            Message.build_assistant_answer('I am fine, thank you.')
         ],
     )
     async for event in stream:
@@ -543,7 +331,7 @@ asyncio.run(main())
 
 ### Smart Pagination
 
-All list endpoints return intelligent paginators that support multiple iteration patterns. Explore three flexible approaches using bot listing as an example:
+All list endpoints return intelligent paginators that support multiple iteration patterns. Explore three flexible approaches using conversation listing as an example:
 
 #### 1. Not using iterators
 
@@ -553,12 +341,9 @@ from cozepy import Coze, TokenAuth
 
 coze = Coze(auth=TokenAuth(os.getenv("COZE_API_TOKEN")))
 
-# open your workspace, browser url will be https://www.coze.com/space/<this is workspace id>/develop
-# copy <this is workspace id> as workspace id
-bots_page = coze.bots.list(space_id='workspace id', page_size=10)
-bots = bots_page.items
-total = bots_page.total
-has_more = bots_page.has_more
+conversations_page = coze.conversations.list(page_size=10)
+conversations = conversations_page.items
+has_more = conversations_page.has_more
 ```
 
 #### 2. Iterate over the paginator, getting T
@@ -569,11 +354,9 @@ from cozepy import Coze, TokenAuth
 
 coze = Coze(auth=TokenAuth(os.getenv("COZE_API_TOKEN")))
 
-# open your workspace, browser url will be https://www.coze.com/space/<this is workspace id>/develop
-# copy <this is workspace id> as workspace id
-bots_page = coze.bots.list(space_id='workspace id', page_size=10)
-for bot in bots_page:
-    print('got bot:', bot)
+conversations_page = coze.conversations.list(page_size=10)
+for conversation in conversations_page:
+    print('got conversation:', conversation)
 ```
 
 Asynchronous methods also support:
@@ -588,11 +371,9 @@ coze = AsyncCoze(auth=AsyncTokenAuth(os.getenv("COZE_API_TOKEN")))
 
 
 async def main():
-    # open your workspace, browser url will be https://www.coze.com/space/<this is workspace id>/develop
-    # copy <this is workspace id> as workspace id
-    bots_page = await coze.bots.list(space_id='workspace id', page_size=10)
-    async for bot in bots_page:
-        print('got bot:', bot)
+    conversations_page = await coze.conversations.list(page_size=10)
+    async for conversation in conversations_page:
+        print('got conversation:', conversation)
 
 
 asyncio.run(main())
@@ -606,13 +387,11 @@ from cozepy import Coze, TokenAuth
 
 coze = Coze(auth=TokenAuth(os.getenv("COZE_API_TOKEN")))
 
-# open your workspace, browser url will be https://www.coze.com/space/<this is workspace id>/develop
-# copy <this is workspace id> as workspace id
-bots_page = coze.bots.list(space_id='workspace id', page_size=10)
-for page in bots_page.iter_pages():
+conversations_page = coze.conversations.list(page_size=10)
+for page in conversations_page.iter_pages():
     print('got page:', page.page_num)
-    for bot in page.items:
-        print('got bot:', bot)
+    for conversation in page.items:
+        print('got conversation:', conversation)
 ```
 
 Asynchronous methods also support:
@@ -627,13 +406,11 @@ coze = AsyncCoze(auth=AsyncTokenAuth(os.getenv("COZE_API_TOKEN")))
 
 
 async def main():
-    # open your workspace, browser url will be https://www.coze.com/space/<this is workspace id>/develop
-    # copy <this is workspace id> as workspace id
-    bots_page = await coze.bots.list(space_id='workspace id', page_size=10)
-    async for page in bots_page.iter_pages():
+    conversations_page = await coze.conversations.list(page_size=10)
+    async for page in conversations_page.iter_pages():
         print('got page:', page.page_num)
-        for bot in page.items:
-            print('got bot:', bot)
+        for conversation in page.items:
+            print('got conversation:', conversation)
 
 
 asyncio.run(main())

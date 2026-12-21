@@ -8,13 +8,8 @@ from typing import Optional
 
 from cozepy import (  # noqa
     COZE_CN_BASE_URL,
-    BotPromptInfo,
-    ChatEventType,
     Coze,
     DeviceOAuthApp,
-    Message,
-    MessageContentType,
-    MessageRole,
     TokenAuth,
     setup_logging,
 )
@@ -46,8 +41,6 @@ def get_coze_api_token(workspace_id: Optional[str] = None) -> str:
 
 # Init the Coze client through the access_token.
 coze = Coze(auth=TokenAuth(token=get_coze_api_token()), base_url=get_coze_api_base())
-# coze bot id
-coze_bot_id = os.getenv("COZE_BOT_ID") or "input your bot id"
 # Whether to print detailed logs
 is_debug = os.getenv("DEBUG")
 
@@ -55,7 +48,7 @@ if is_debug:
     setup_logging(logging.DEBUG)
 
 
-conversations = coze.conversations.list(bot_id=coze_bot_id, page_size=2)
+conversations = coze.conversations.list(page_size=2)
 
 for conversation in conversations:
     print("conversation[id]", conversation.id)

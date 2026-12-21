@@ -5,7 +5,7 @@ This example describes how to use the workflow interface to chat.
 import os
 from typing import Optional
 
-from cozepy import COZE_CN_BASE_URL, ChatStatus, Coze, DeviceOAuthApp, Message, MessageContentType, TokenAuth  # noqa
+from cozepy import COZE_CN_BASE_URL, Coze, DeviceOAuthApp, TokenAuth
 
 
 def get_coze_api_base() -> str:

@@ -1,6 +1,6 @@
 from typing import TYPE_CHECKING, Dict, List, Optional
 
-from cozepy.chat import Message
+from cozepy.conversations.message import Message
 from cozepy.model import AsyncNumberPaged, CozeModel, HTTPRequest, NumberPaged, NumberPagedResponse
 from cozepy.request import Requester
 from cozepy.util import dump_exclude_none, remove_url_trailing_slash
@@ -66,7 +66,6 @@ class ConversationsClient(object):
         *,
         messages: Optional[List[Message]] = None,
         meta_data: Optional[Dict[str, str]] = None,
-        bot_id: Optional[str] = None,
         name: Optional[str] = None,
         connector_id: Optional[str] = None,
         **kwargs,
@@ -74,12 +73,7 @@ class ConversationsClient(object):
         """
         创建会话
 
-        创建一个会话。
-        接口描述
-        会话是智能体和用户之间的基于一个或多个主题的问答交互，一个会话包含一条或多条消息。创建会话时，扣子会同时在会话中创建一个空白的上下文片段，用于存储某个主题的消息。后续发起对话时，上下文片段中的消息是模型可见的消息历史。
-        你可以在创建会话时同步写入消息，或者创建会话后另外调用 创建消息 API 写入消息。消息默认写入到最新的一个上下文片段中，对话时将作为上下文传递给模型。
-        会话、对话、消息和上下文片段的概念说明，可参考基础概念。
-        如果需要将不同业务侧用户的会话互相隔离，请参见如何实现会话隔离。
+        创建一个会话（使用 Space 绑定的 API Key）。
 
         :param messages: 校验最多16个
         """
@@ -89,7 +83,6 @@ class ConversationsClient(object):
             {
                 "messages": messages,
                 "meta_data": meta_data,
-                "bot_id": bot_id,
                 "name": name,
                 "connector_id": connector_id,
             }
@@ -146,7 +139,6 @@ class ConversationsClient(object):
     def list(
         self,
         *,
-        bot_id: str,
         page_num: int = 1,
         page_size: int = 50,
         **kwargs,
@@ -154,16 +146,10 @@ class ConversationsClient(object):
         """
         查看会话列表
 
-        查看指定智能体的会话列表。
-        调用此 API 之前，应确认当前使用的访问密钥拥有智能体所在工作空间的权限。
-        仅支持通过此 API 查看智能体在 API 或 Chat SDK 渠道产生的会话。
-        仅支持查询本人创建的会话。
+        查看当前 Space 下的会话列表。
 
-        :param bot_id: 智能体 ID，获取方法如下： 进入智能体的 开发页面，开发页面 URL 中 `bot` 参数后的数字就是智能体 ID。例如`https://www.coze.cn/space/341****/bot/73428668*****`，智能体 ID 为`73428668*****`。
-        :param connector_id: 发布渠道 ID，用于筛选指定渠道的会话。仅支持查看以下渠道的会话： * （默认）API 渠道，渠道 ID 为 1024。 * Chat SDK 渠道，渠道 ID 为 999。
         :param page_num: 页码，从 1 开始，默认为 1。
         :param page_size: 每一页的数据条目个数，默认为 50，最大为 50。
-        :param sort_order: 会话列表的排序方式： * **ASC**：按创建时间升序排序，最早创建的会话排序最前。 * **DESC**：（默认）按创建时间降序排序，最近创建的会话排序最前。
         """
         url = f"{self._base_url}/v1/conversations"
         headers: Optional[dict] = kwargs.get("headers")
@@ -174,7 +160,6 @@ class ConversationsClient(object):
                 url,
                 headers=headers,
                 params={
-                    "bot_id": bot_id,
                     "page_num": i_page_num,
                     "page_size": i_page_size,
                 },
@@ -228,7 +213,6 @@ class AsyncConversationsClient(object):
         *,
         messages: Optional[List[Message]] = None,
         meta_data: Optional[Dict[str, str]] = None,
-        bot_id: Optional[str] = None,
         name: Optional[str] = None,
         connector_id: Optional[str] = None,
         **kwargs,
@@ -236,12 +220,7 @@ class AsyncConversationsClient(object):
         """
         创建会话
 
-        创建一个会话。
-        接口描述
-        会话是智能体和用户之间的基于一个或多个主题的问答交互，一个会话包含一条或多条消息。创建会话时，扣子会同时在会话中创建一个空白的上下文片段，用于存储某个主题的消息。后续发起对话时，上下文片段中的消息是模型可见的消息历史。
-        你可以在创建会话时同步写入消息，或者创建会话后另外调用 创建消息 API 写入消息。消息默认写入到最新的一个上下文片段中，对话时将作为上下文传递给模型。
-        会话、对话、消息和上下文片段的概念说明，可参考基础概念。
-        如果需要将不同业务侧用户的会话互相隔离，请参见如何实现会话隔离。
+        创建一个会话（使用 Space 绑定的 API Key）。
 
         :param messages: 校验最多16个
         """
@@ -251,7 +230,6 @@ class AsyncConversationsClient(object):
             {
                 "messages": messages,
                 "meta_data": meta_data,
-                "bot_id": bot_id,
                 "name": name,
                 "connector_id": connector_id,
             }
@@ -308,25 +286,17 @@ class AsyncConversationsClient(object):
     async def list(
         self,
         *,
-        bot_id: str,
         page_num: int = 1,
         page_size: int = 50,
         **kwargs,
     ) -> AsyncNumberPaged[Conversation]:
         """
         查看会话列表
-        调用此 API 之前，应确认当前使用的访问密钥拥有智能体所在工作空间的权限。
-        仅支持通过此 API 查看智能体在 API 或 Chat SDK 渠道产生的会话。
-        仅支持查询本人创建的会话。
-        查看指定智能体的会话列表。
-        :param bot_id: 智能体 ID，获取方法如下： 进入智能体的 开发页面，开发页面 URL 中 `bot` 参数后的数字就是智能体 ID。例如`https://www.coze.cn/space/341****/bot/73428668*****`，智能体 ID 为`73428668*****`。
-        :param connector_id: 发布渠道 ID，用于筛选指定渠道的会话。
-        仅支持查看以下渠道的会话： * （默认）API 渠道，渠道 ID 为 1024。
-        * Chat SDK 渠道，渠道 ID 为 999。
+
+        查看当前 Space 下的会话列表。
+
         :param page_num: 页码，从 1 开始，默认为 1。
         :param page_size: 每一页的数据条目个数，默认为 50，最大为 50。
-        :param sort_order: 会话列表的排序方式： * **ASC**：按创建时间升序排序，最早创建的会话排序最前。
-        * **DESC**：（默认）按创建时间降序排序，最近创建的会话排序最前。
         """
         url = f"{self._base_url}/v1/conversations"
         headers: Optional[dict] = kwargs.get("headers")
@@ -337,7 +307,6 @@ class AsyncConversationsClient(object):
                 url,
                 headers=headers,
                 params={
-                    "bot_id": bot_id,
                     "page_num": i_page_num,
                     "page_size": i_page_size,
                 },

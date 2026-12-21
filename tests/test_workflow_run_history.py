@@ -6,7 +6,6 @@ def test_empty_str_to_zero():
         "logid": "logid",
         "debug_url": "https://www.coze.cn/work_flow",
         "execute_id": "123",
-        "bot_id": "0",
         "update_time": 1744960910,
         "token": "0",
         "execute_status": "Running",

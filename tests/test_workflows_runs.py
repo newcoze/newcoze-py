@@ -66,7 +66,6 @@ def mock_create_workflows_runs_run_histories_retrieve(respx_mock):
     workflow_run_result = WorkflowRunHistory(
         execute_id=execute_id,
         execute_status=WorkflowExecuteStatus.RUNNING,
-        bot_id="bot_id",
         connector_id="connector_id",
         connector_uid="connector_uid",
         run_mode=WorkflowRunMode.SYNCHRONOUS,

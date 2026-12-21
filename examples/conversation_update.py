@@ -37,8 +37,6 @@ def get_coze_api_token(workspace_id: Optional[str] = None) -> str:
 
 # Init the Coze client through the access_token.
 coze = Coze(auth=TokenAuth(token=get_coze_api_token()), base_url=get_coze_api_base())
-# coze bot id
-coze_bot_id = os.getenv("COZE_BOT_ID") or "input your bot id"
 conversation_id = os.getenv("COZE_CONVERSATION_ID") or "your_conversation_id"
 # Whether to print detailed logs
 is_debug = os.getenv("DEBUG")
