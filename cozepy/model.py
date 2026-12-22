@@ -828,7 +828,9 @@ class Stream(Generic[T]):
                 line = next(self._iters).strip()
             except StopIteration:
                 return None
-            if line == "":
+            if line == "" or line.startswith(":"):
+                continue
+            if "id" not in self._fields and line.startswith("id:"):
                 continue
 
             log_debug("receive event, logid=%s, event=%s", self.response.logid, line)
@@ -879,7 +881,9 @@ class AsyncStream(Generic[T]):
 
         async for line in self._iters:
             line = line.strip()
-            if line == "":
+            if line == "" or line.startswith(":"):
+                continue
+            if "id" not in self._fields and line.startswith("id:"):
                 continue
 
             log_debug("async receive event, logid=%s, event=%s", self.response.logid, line)

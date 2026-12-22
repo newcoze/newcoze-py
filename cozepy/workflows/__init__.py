@@ -1,16 +1,12 @@
-from typing import TYPE_CHECKING, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
 from cozepy.model import AsyncNumberPaged, CozeModel, DynamicStrEnum, HTTPRequest, NumberPaged, NumberPagedResponse
 from cozepy.request import Requester
 from cozepy.util import remove_none_values, remove_url_trailing_slash
 
-from .versions import PublishStatus, WorkflowUserInfo
-
 if TYPE_CHECKING:
     from cozepy.workflows.chat import AsyncWorkflowsChatClient, WorkflowsChatClient
-    from cozepy.workflows.collaborators import AsyncWorkflowsCollaboratorsClient, WorkflowsCollaboratorsClient
     from cozepy.workflows.runs import AsyncWorkflowsRunsClient, WorkflowsRunsClient
-    from cozepy.workflows.versions import AsyncWorkflowsVersionsClient, WorkflowsVersionsClient
 
 
 class WorkflowMode(DynamicStrEnum):
@@ -18,28 +14,50 @@ class WorkflowMode(DynamicStrEnum):
     CHATFLOW = "chatflow"
 
 
+class PublishStatus(DynamicStrEnum):
+    ALL = "all"
+    PUBLISHED_ONLINE = "published_online"
+    UNPUBLISHED_DRAFT = "unpublished_draft"
+
+
 class WorkflowBasic(CozeModel):
     workflow_id: str
     workflow_name: str
-    description: str
-    icon_url: str
-    app_id: str
-    # 创建时间，Unix时间戳
+    workflow_mode: WorkflowMode = WorkflowMode.WORKFLOW
+    description: str = ""
+    icon_url: str = ""
+    latest_version: str = ""
     created_at: Optional[int] = None
-    # 更新时间，Unix时间戳
     updated_at: Optional[int] = None
-    # 创建者信息
-    creator: Optional[WorkflowUserInfo] = None
+
+
+class ParameterSchema(CozeModel):
+    type: str
+    required: bool = False
+    description: Optional[str] = None
+    default_value: Optional[Any] = None
+    properties: Optional[Dict[str, "ParameterSchema"]] = None
+    items: Optional["ParameterSchema"] = None
+
+
+ParameterSchema.model_rebuild()
+
+
+class WorkflowInputSchema(CozeModel):
+    parameters: Dict[str, ParameterSchema] = {}
+
+
+class WorkflowOutputSchema(CozeModel):
+    terminate_plan: str = ""
+    parameters: Optional[Dict[str, ParameterSchema]] = None
+    content: Optional[str] = None
 
 
 class WorkflowInfo(CozeModel):
-    """
-    工作流详细信息
-
-    包含工作流的完整配置和元数据信息。
-    """
-
     workflow_detail: WorkflowBasic
+    input: Optional[WorkflowInputSchema] = None
+    output: Optional[WorkflowOutputSchema] = None
+    chat_flow_role: Optional[Dict[str, Any]] = None
 
 
 class _PrivateListWorkflowData(CozeModel, NumberPagedResponse[WorkflowBasic]):
@@ -61,9 +79,7 @@ class WorkflowsClient(object):
         self._base_url = remove_url_trailing_slash(base_url)
         self._requester = requester
         self._chat: Optional[WorkflowsChatClient] = None
-        self._collaborators: Optional[WorkflowsCollaboratorsClient] = None
         self._runs: Optional[WorkflowsRunsClient] = None
-        self._versions: Optional[WorkflowsVersionsClient] = None
 
     @property
     def chat(self) -> "WorkflowsChatClient":
@@ -74,14 +90,6 @@ class WorkflowsClient(object):
         return self._chat
 
     @property
-    def collaborators(self) -> "WorkflowsCollaboratorsClient":
-        if not self._collaborators:
-            from .collaborators import WorkflowsCollaboratorsClient
-
-            self._collaborators = WorkflowsCollaboratorsClient(base_url=self._base_url, requester=self._requester)
-        return self._collaborators
-
-    @property
     def runs(self) -> "WorkflowsRunsClient":
         if not self._runs:
             from .runs import WorkflowsRunsClient
@@ -89,45 +97,37 @@ class WorkflowsClient(object):
             self._runs = WorkflowsRunsClient(base_url=self._base_url, requester=self._requester)
         return self._runs
 
-    @property
-    def versions(self) -> "WorkflowsVersionsClient":
-        if not self._versions:
-            from .versions import WorkflowsVersionsClient
-
-            self._versions = WorkflowsVersionsClient(base_url=self._base_url, requester=self._requester)
-        return self._versions
-
     def retrieve(
         self,
         *,
         workflow_id: str,
+        include_input_output: Optional[bool] = None,
+        is_debug: Optional[bool] = None,
         **kwargs,
     ) -> WorkflowInfo:
-        """
-        获取工作流详细信息。
-
-        通过此接口可以获取指定工作流的完整配置和元数据信息。
-
-        docs cn: https://www.coze.cn/docs/developer_guides/get_workflow_info
-
-        :param workflow_id: 工作流ID
-        :return: 返回工作流的详细信息
-        """
+        """GET /v1/workflows/:workflow_id"""
         url = f"{self._base_url}/v1/workflows/{workflow_id}"
         headers: Optional[dict] = kwargs.get("headers")
-        return self._requester.request("get", url, False, WorkflowInfo, headers=headers)
+        params = remove_none_values(
+            {
+                "include_input_output": include_input_output,
+                "is_debug": is_debug,
+            }
+        )
+        return self._requester.request("get", url, False, WorkflowInfo, params=params, headers=headers)
 
     def list(
         self,
         *,
-        workspace_id: Optional[str] = None,
         workflow_mode: Optional[WorkflowMode] = None,
-        app_id: Optional[str] = None,
         publish_status: Optional[PublishStatus] = None,
         page_num: int = 1,
-        page_size: int = 100,
+        page_size: int = 20,
+        **kwargs,
     ) -> NumberPaged[WorkflowBasic]:
+        """GET /v1/workflows"""
         url = f"{self._base_url}/v1/workflows"
+        headers: Optional[dict] = kwargs.get("headers")
 
         def request_maker(i_page_num: int, i_page_size: int) -> HTTPRequest:
             return self._requester.make_request(
@@ -135,14 +135,13 @@ class WorkflowsClient(object):
                 url,
                 params=remove_none_values(
                     {
-                        "workspace_id": workspace_id,
                         "workflow_mode": workflow_mode,
-                        "app_id": app_id,
                         "publish_status": publish_status,
                         "page_num": i_page_num,
                         "page_size": i_page_size,
                     }
                 ),
+                headers=headers,
                 cast=_PrivateListWorkflowData,
                 stream=False,
             )
@@ -160,9 +159,7 @@ class AsyncWorkflowsClient(object):
         self._base_url = remove_url_trailing_slash(base_url)
         self._requester = requester
         self._chat: Optional[AsyncWorkflowsChatClient] = None
-        self._collaborators: Optional[AsyncWorkflowsCollaboratorsClient] = None
         self._runs: Optional[AsyncWorkflowsRunsClient] = None
-        self._versions: Optional[AsyncWorkflowsVersionsClient] = None
 
     @property
     def chat(self) -> "AsyncWorkflowsChatClient":
@@ -173,14 +170,6 @@ class AsyncWorkflowsClient(object):
         return self._chat
 
     @property
-    def collaborators(self) -> "AsyncWorkflowsCollaboratorsClient":
-        if not self._collaborators:
-            from .collaborators import AsyncWorkflowsCollaboratorsClient
-
-            self._collaborators = AsyncWorkflowsCollaboratorsClient(base_url=self._base_url, requester=self._requester)
-        return self._collaborators
-
-    @property
     def runs(self) -> "AsyncWorkflowsRunsClient":
         if not self._runs:
             from .runs import AsyncWorkflowsRunsClient
@@ -188,45 +177,35 @@ class AsyncWorkflowsClient(object):
             self._runs = AsyncWorkflowsRunsClient(base_url=self._base_url, requester=self._requester)
         return self._runs
 
-    @property
-    def versions(self) -> "AsyncWorkflowsVersionsClient":
-        if not self._versions:
-            from .versions import AsyncWorkflowsVersionsClient
-
-            self._versions = AsyncWorkflowsVersionsClient(base_url=self._base_url, requester=self._requester)
-        return self._versions
-
     async def retrieve(
         self,
         *,
         workflow_id: str,
+        include_input_output: Optional[bool] = None,
+        is_debug: Optional[bool] = None,
         **kwargs,
     ) -> WorkflowInfo:
-        """
-        获取工作流详细信息。
-
-        通过此接口可以获取指定工作流的完整配置和元数据信息。
-
-        docs cn: https://www.coze.cn/docs/developer_guides/get_workflow_info
-
-        :param workflow_id: 工作流ID
-        :return: 返回工作流的详细信息
-        """
+        """GET /v1/workflows/:workflow_id"""
         url = f"{self._base_url}/v1/workflows/{workflow_id}"
         headers: Optional[dict] = kwargs.get("headers")
-        return await self._requester.arequest("get", url, False, WorkflowInfo, headers=headers)
+        params = remove_none_values(
+            {
+                "include_input_output": include_input_output,
+                "is_debug": is_debug,
+            }
+        )
+        return await self._requester.arequest("get", url, False, WorkflowInfo, params=params, headers=headers)
 
     async def list(
         self,
         *,
-        workspace_id: Optional[str] = None,
         workflow_mode: Optional[WorkflowMode] = None,
-        app_id: Optional[str] = None,
         publish_status: Optional[PublishStatus] = None,
         page_num: int = 1,
-        page_size: int = 100,
+        page_size: int = 20,
         **kwargs,
     ) -> AsyncNumberPaged[WorkflowBasic]:
+        """GET /v1/workflows"""
         url = f"{self._base_url}/v1/workflows"
         headers: Optional[dict] = kwargs.get("headers")
 
@@ -236,9 +215,7 @@ class AsyncWorkflowsClient(object):
                 url,
                 params=remove_none_values(
                     {
-                        "workspace_id": workspace_id,
                         "workflow_mode": workflow_mode,
-                        "app_id": app_id,
                         "publish_status": publish_status,
                         "page_num": i_page_num,
                         "page_size": i_page_size,

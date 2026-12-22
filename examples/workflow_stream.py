@@ -52,7 +52,7 @@ def handle_workflow_iterator(stream: Stream[WorkflowEvent]):
             print("got error", event.error)
         elif event.event == WorkflowEventType.INTERRUPT:
             handle_workflow_iterator(
-                coze.workflows.runs.resume(
+                coze.workflows.runs.stream_resume(
                     workflow_id=workflow_id,
                     event_id=event.interrupt.interrupt_data.event_id,
                     resume_data="hey",

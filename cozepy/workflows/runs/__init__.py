@@ -3,10 +3,10 @@ from typing import TYPE_CHECKING, Any, AsyncIterator, Dict, Optional
 
 import httpx
 
-from cozepy.workflows.chat import ChatUsage
 from cozepy.model import AsyncIteratorHTTPResponse, AsyncStream, CozeModel, IteratorHTTPResponse, Stream
 from cozepy.request import Requester
 from cozepy.util import remove_none_values, remove_url_trailing_slash
+from cozepy.workflows.chat import Usage
 
 if TYPE_CHECKING:
     from cozepy.workflows.runs.run_histories import (
@@ -15,92 +15,53 @@ if TYPE_CHECKING:
     )
 
 
+class InterruptData(CozeModel):
+    event_id: str
+    type: int
+    data: Optional[str] = None
+    required_parameters: Optional[Dict[str, Any]] = None
+
+
 class WorkflowRunResult(CozeModel):
-    debug_url: str
-    # Workflow execution result, usually a JSON serialized string. In some scenarios, a
-    # string with a non-JSON structure may be returned.
+    debug_url: str = ""
     data: Optional[str] = ""
-    # Execution ID of asynchronous execution. Only returned when the workflow is executed
-    # asynchronously (is_async=true). You can use execute_id to call the Query Workflow
-    # Asynchronous Execution Result API to obtain the final execution result of the workflow.
     execute_id: Optional[str] = ""
-    # 资源使用情况，包含本次 API 调用消耗的 Token 数量等信息。
-    # 此处大模型返回的消耗 Token 仅供参考，以火山引擎账单实际为准。
-    usage: Optional[ChatUsage] = None
+    usage: Optional[Usage] = None
+    interrupt_data: Optional[InterruptData] = None
 
 
 class WorkflowEventType(str, Enum):
-    # The output message from the workflow node, such as the output message from
-    # the message node or end node. You can view the specific message content in data.
-    # 工作流节点输出消息，例如消息节点、结束节点的输出消息。可以在 data 中查看具体的消息内容。
     MESSAGE = "Message"
-    # An error has occurred. You can view the error_code and error_message in data to
-    # troubleshoot the issue.
-    # 报错。可以在 data 中查看 error_code 和 error_message，排查问题。
     ERROR = "Error"
-    # End. Indicates the end of the workflow execution, where data is empty.
-    # 结束。表示工作流执行结束，此时 data 为空。
     DONE = "Done"
-    # Interruption. Indicates the workflow has been interrupted, where the data field
-    # contains specific interruption information.
-    # 中断。表示工作流中断，此时 data 字段中包含具体的中断信息。
     INTERRUPT = "Interrupt"
-    UNKNOWN = "unknown"  # 默认的未知值
+    UNKNOWN = "unknown"
 
 
 class WorkflowEventMessage(CozeModel):
-    # The content of the streamed output message.
-    # 流式输出的消息内容。
-    content: str
-    # The name of the node that outputs the message, such as the message node or end node.
-    # 输出消息的节点名称，例如消息节点、结束节点。
-    node_title: str
-    # The message ID of this message within the node, starting at 0, for example, the 5th message of the message node.
-    # 此消息在节点中的消息 ID，从 0 开始计数，例如消息节点的第 5 条消息。
-    node_seq_id: str
-    # Whether the current message is the last data packet for this node.
-    # 当前消息是否为此节点的最后一个数据包。
-    node_is_finish: bool
-    # Additional fields.
-    # 额外字段。
-    ext: Optional[Dict[str, Any]] = None
-    # 资源使用情况，包含本次 API 调用消耗的 Token 数量等信息。
-    # 此处大模型返回的消耗 Token 仅供参考，以火山引擎账单实际为准。
-    usage: Optional[ChatUsage] = None
-
-
-class WorkflowEventInterruptData(CozeModel):
-    # The workflow interruption event ID, which should be passed back when resuming the workflow.
-    # 工作流中断事件 ID，恢复运行时应回传此字段。
-    event_id: str
-    # The type of workflow interruption, which should be passed back when resuming the workflow.
-    # 工作流中断类型，恢复运行时应回传此字段。
-    type: int
+    content: str = ""
+    content_type: str = "text"
+    node_id: Optional[str] = None
+    node_title: str = ""
+    node_type: Optional[str] = None
+    node_seq_id: str = ""
+    node_is_finish: bool = False
+    usage: Optional[Usage] = None
 
 
 class WorkflowEventInterrupt(CozeModel):
-    # The content of interruption event.
-    # 中断控制内容。
-    interrupt_data: WorkflowEventInterruptData
-    # The name of the node that outputs the message, such as "Question".
-    # 输出消息的节点名称，例如“问答”。
-    node_title: str
+    interrupt_data: InterruptData
+    node_title: Optional[str] = None
 
 
 class WorkflowEventError(CozeModel):
-    # Status code. 0 represents a successful API call. Other values indicate that the call has failed. You can
-    # determine the detailed reason for the error through the error_message field.
-    # 调用状态码。0 表示调用成功。其他值表示调用失败。你可以通过 error_message 字段判断详细的错误原因。
-    error_code: int
-    # Status message. You can get detailed error information when the API call fails.
-    # 状态信息。API 调用失败时可通过此字段查看详细错误信息。
-    error_message: str
+    error_code: int = 0
+    error_message: str = ""
+    debug_url: Optional[str] = None
 
 
 class WorkflowEvent(CozeModel):
-    # The event ID of this message in the interface response. It starts from 0.
     id: int
-    # The current streaming data packet event.
     event: WorkflowEventType
     message: Optional[WorkflowEventMessage] = None
     interrupt: Optional[WorkflowEventInterrupt] = None
@@ -109,27 +70,31 @@ class WorkflowEvent(CozeModel):
 
 
 def _workflow_stream_handler(data: Dict[str, str], raw_response: httpx.Response) -> Optional[WorkflowEvent]:
-    id = int(data["id"])
+    event_id = int(data["id"]) if data.get("id", "").isdigit() else 0
     event = data["event"]
-    event_data = data["data"]  # type: str
+    event_data = data["data"]
     if event == WorkflowEventType.DONE:
         return None
     elif event == WorkflowEventType.MESSAGE:
         return WorkflowEvent(
-            id=id,
-            event=event,
+            id=event_id,
+            event=WorkflowEventType.MESSAGE,
             message=WorkflowEventMessage.model_validate_json(event_data),
         )
     elif event == WorkflowEventType.ERROR:
-        return WorkflowEvent(id=id, event=event, error=WorkflowEventError.model_validate_json(event_data))
+        return WorkflowEvent(
+            id=event_id,
+            event=WorkflowEventType.ERROR,
+            error=WorkflowEventError.model_validate_json(event_data),
+        )
     elif event == WorkflowEventType.INTERRUPT:
         return WorkflowEvent(
-            id=id,
-            event=event,
+            id=event_id,
+            event=WorkflowEventType.INTERRUPT,
             interrupt=WorkflowEventInterrupt.model_validate_json(event_data),
         )
     else:
-        return WorkflowEvent(id=id, event=WorkflowEventType.UNKNOWN, unknown=data)
+        return WorkflowEvent(id=event_id, event=WorkflowEventType.UNKNOWN, unknown=data)
 
 
 class WorkflowsRunsClient(object):
@@ -146,30 +111,44 @@ class WorkflowsRunsClient(object):
             self._run_histories = WorkflowsRunsRunHistoriesClient(base_url=self._base_url, requester=self._requester)
         return self._run_histories
 
-    def stream(
+    def create(
         self,
         *,
         workflow_id: str,
         parameters: Optional[Dict[str, Any]] = None,
-        ext: Optional[Dict[str, Any]] = None,
+        is_async: bool = False,
+        workflow_version: Optional[str] = None,
         **kwargs,
-    ) -> Stream[WorkflowEvent]:
-        """
-        执行工作流（流式响应）
-
-        使用 Space 绑定的 API Key 和 `workflow_id` 执行已发布的工作流（流式响应）。
-
-        :param workflow_id: required, 待执行的 Workflow ID，此工作流应已发布
-        :param parameters: 工作流开始节点的输入参数及取值 (JSON 序列化字符串)
-        :param ext: 用于指定一些额外的字段，非必要可不填写
-        """
-        url = f"{self._base_url}/v1/workflow/stream_run"
+    ) -> WorkflowRunResult:
+        """POST /v1/workflows/run"""
+        url = f"{self._base_url}/v1/workflows/run"
         headers: Optional[dict] = kwargs.get("headers")
         body = remove_none_values(
             {
                 "workflow_id": workflow_id,
                 "parameters": parameters,
-                "ext": ext,
+                "is_async": is_async,
+                "workflow_version": workflow_version,
+            }
+        )
+        return self._requester.request("post", url, False, cast=WorkflowRunResult, headers=headers, body=body)
+
+    def stream(
+        self,
+        *,
+        workflow_id: str,
+        parameters: Optional[Dict[str, Any]] = None,
+        workflow_version: Optional[str] = None,
+        **kwargs,
+    ) -> Stream[WorkflowEvent]:
+        """POST /v1/workflows/stream_run"""
+        url = f"{self._base_url}/v1/workflows/stream_run"
+        headers: Optional[dict] = kwargs.get("headers")
+        body = remove_none_values(
+            {
+                "workflow_id": workflow_id,
+                "parameters": parameters,
+                "workflow_version": workflow_version,
             }
         )
         response: IteratorHTTPResponse[str] = self._requester.request(
@@ -182,37 +161,6 @@ class WorkflowsRunsClient(object):
             handler=_workflow_stream_handler,
         )
 
-    def create(
-        self,
-        *,
-        workflow_id: str,
-        parameters: Optional[Dict[str, Any]] = None,
-        is_async: bool = False,
-        ext: Optional[Dict[str, Any]] = None,
-        **kwargs,
-    ) -> WorkflowRunResult:
-        """
-        执行工作流
-
-        使用 Space 绑定的 API Key 和 `workflow_id` 执行已发布的工作流（非流式响应）。
-
-        :param workflow_id: required, 待执行的 Workflow ID，此工作流应已发布
-        :param parameters: 工作流开始节点的输入参数及取值 (JSON 序列化字符串)
-        :param is_async: 是否异步运行 (默认 false)
-        :param ext: 用于指定一些额外的字段，非必要可不填写
-        """
-        url = f"{self._base_url}/v1/workflow/run"
-        headers: Optional[dict] = kwargs.get("headers")
-        body = remove_none_values(
-            {
-                "workflow_id": workflow_id,
-                "parameters": parameters,
-                "is_async": is_async,
-                "ext": ext,
-            }
-        )
-        return self._requester.request("post", url, False, cast=WorkflowRunResult, headers=headers, body=body)
-
     def resume(
         self,
         *,
@@ -221,27 +169,29 @@ class WorkflowsRunsClient(object):
         resume_data: str,
         interrupt_type: int,
         **kwargs,
+    ) -> WorkflowRunResult:
+        """POST /v1/workflows/resume (non-streaming)"""
+        url = f"{self._base_url}/v1/workflows/resume"
+        headers: Optional[dict] = kwargs.get("headers")
+        body = {
+            "workflow_id": workflow_id,
+            "event_id": event_id,
+            "resume_data": resume_data,
+            "interrupt_type": interrupt_type,
+        }
+        return self._requester.request("post", url, False, cast=WorkflowRunResult, headers=headers, body=body)
+
+    def stream_resume(
+        self,
+        *,
+        workflow_id: str,
+        event_id: str,
+        resume_data: str,
+        interrupt_type: int,
+        **kwargs,
     ) -> Stream[WorkflowEvent]:
-        """
-        恢复运行工作流（流式响应）
-
-        流式恢复运行已中断的工作流。
-        接口说明
-        执行包含问答节点的工作流时，智能体会以指定问题向用户提问，并等待用户回答。此时工作流为中断状态，开发者需要调用此接口回答问题，并恢复运行工作流。如果用户的响应和智能体预期提取的信息不匹配，例如缺少必选的字段，或字段数据类型不一致，工作流会再次中断并追问。如果询问 3 次仍未收到符合预期的回复，则判定为工作流执行失败。
-        恢复运行工作流（流式响应）和恢复运行工作流 的区别如下：
-        如果调用执行工作流（流式响应）API，中断恢复时需要使用恢复运行工作流（流式响应） API，该 API 通过流式返回执行结果。
-        如果调用执行工作流 API，中断恢复时需要使用恢复运行工作流  API，该 API 支持同步运行或异步运行返回执行结果。
-        限制说明
-        最多调用此接口恢复运行 3 次，如果第三次恢复运行时智能体仍未收到符合预期的回复，则判定为工作流执行失败。
-        恢复运行后，index 和节点 index 都会重置。
-        恢复运行工作流也会产生 token 消耗，且与执行工作流（流式响应）时消耗的 token 数量相同。
-
-        :param workflow_id: 待执行的 Workflow ID，此工作流应已发布
-        :param event_id: 工作流执行中断事件 ID
-        :param resume_data: 恢复执行时，用户对智能体指定问题的回复
-        :param interrupt_type: 中断类型
-        """
-        url = f"{self._base_url}/v1/workflow/stream_resume"
+        """POST /v1/workflows/stream_resume (SSE)"""
+        url = f"{self._base_url}/v1/workflows/stream_resume"
         headers: Optional[dict] = kwargs.get("headers")
         body = {
             "workflow_id": workflow_id,
@@ -276,30 +226,44 @@ class AsyncWorkflowsRunsClient(object):
             )
         return self._run_histories
 
-    async def stream(
+    async def create(
         self,
         *,
         workflow_id: str,
         parameters: Optional[Dict[str, Any]] = None,
-        ext: Optional[Dict[str, Any]] = None,
+        is_async: bool = False,
+        workflow_version: Optional[str] = None,
         **kwargs,
-    ) -> AsyncIterator[WorkflowEvent]:
-        """
-        执行工作流（流式响应）
-
-        使用 Space 绑定的 API Key 和 `workflow_id` 执行已发布的工作流（流式响应）。
-
-        :param workflow_id: required, 待执行的 Workflow ID，此工作流应已发布
-        :param parameters: 工作流开始节点的输入参数及取值 (JSON 序列化字符串)
-        :param ext: 用于指定一些额外的字段，非必要可不填写
-        """
-        url = f"{self._base_url}/v1/workflow/stream_run"
+    ) -> WorkflowRunResult:
+        """POST /v1/workflows/run"""
+        url = f"{self._base_url}/v1/workflows/run"
         headers: Optional[dict] = kwargs.get("headers")
         body = remove_none_values(
             {
                 "workflow_id": workflow_id,
                 "parameters": parameters,
-                "ext": ext,
+                "is_async": is_async,
+                "workflow_version": workflow_version,
+            }
+        )
+        return await self._requester.arequest("post", url, False, cast=WorkflowRunResult, headers=headers, body=body)
+
+    async def stream(
+        self,
+        *,
+        workflow_id: str,
+        parameters: Optional[Dict[str, Any]] = None,
+        workflow_version: Optional[str] = None,
+        **kwargs,
+    ) -> AsyncIterator[WorkflowEvent]:
+        """POST /v1/workflows/stream_run"""
+        url = f"{self._base_url}/v1/workflows/stream_run"
+        headers: Optional[dict] = kwargs.get("headers")
+        body = remove_none_values(
+            {
+                "workflow_id": workflow_id,
+                "parameters": parameters,
+                "workflow_version": workflow_version,
             }
         )
         resp: AsyncIteratorHTTPResponse[str] = await self._requester.arequest(
@@ -313,37 +277,6 @@ class AsyncWorkflowsRunsClient(object):
         ):
             yield item
 
-    async def create(
-        self,
-        *,
-        workflow_id: str,
-        parameters: Optional[Dict[str, Any]] = None,
-        is_async: bool = False,
-        ext: Optional[Dict[str, Any]] = None,
-        **kwargs,
-    ) -> WorkflowRunResult:
-        """
-        执行工作流
-
-        使用 Space 绑定的 API Key 和 `workflow_id` 执行已发布的工作流（非流式响应）。
-
-        :param workflow_id: required, 待执行的 Workflow ID，此工作流应已发布
-        :param parameters: 工作流开始节点的输入参数及取值 (JSON 序列化字符串)
-        :param is_async: 是否异步运行 (默认 false)
-        :param ext: 用于指定一些额外的字段，非必要可不填写
-        """
-        url = f"{self._base_url}/v1/workflow/run"
-        headers: Optional[dict] = kwargs.get("headers")
-        body = remove_none_values(
-            {
-                "workflow_id": workflow_id,
-                "parameters": parameters,
-                "is_async": is_async,
-                "ext": ext,
-            }
-        )
-        return await self._requester.arequest("post", url, False, cast=WorkflowRunResult, headers=headers, body=body)
-
     async def resume(
         self,
         *,
@@ -352,27 +285,29 @@ class AsyncWorkflowsRunsClient(object):
         resume_data: str,
         interrupt_type: int,
         **kwargs,
+    ) -> WorkflowRunResult:
+        """POST /v1/workflows/resume (non-streaming)"""
+        url = f"{self._base_url}/v1/workflows/resume"
+        headers: Optional[dict] = kwargs.get("headers")
+        body = {
+            "workflow_id": workflow_id,
+            "event_id": event_id,
+            "resume_data": resume_data,
+            "interrupt_type": interrupt_type,
+        }
+        return await self._requester.arequest("post", url, False, cast=WorkflowRunResult, headers=headers, body=body)
+
+    async def stream_resume(
+        self,
+        *,
+        workflow_id: str,
+        event_id: str,
+        resume_data: str,
+        interrupt_type: int,
+        **kwargs,
     ) -> AsyncIterator[WorkflowEvent]:
-        """
-        恢复运行工作流（流式响应）
-
-        流式恢复运行已中断的工作流。
-        接口说明
-        执行包含问答节点的工作流时，智能体会以指定问题向用户提问，并等待用户回答。此时工作流为中断状态，开发者需要调用此接口回答问题，并恢复运行工作流。如果用户的响应和智能体预期提取的信息不匹配，例如缺少必选的字段，或字段数据类型不一致，工作流会再次中断并追问。如果询问 3 次仍未收到符合预期的回复，则判定为工作流执行失败。
-        恢复运行工作流（流式响应）和恢复运行工作流 的区别如下：
-        如果调用执行工作流（流式响应）API，中断恢复时需要使用恢复运行工作流（流式响应） API，该 API 通过流式返回执行结果。
-        如果调用执行工作流 API，中断恢复时需要使用恢复运行工作流  API，该 API 支持同步运行或异步运行返回执行结果。
-        限制说明
-        最多调用此接口恢复运行 3 次，如果第三次恢复运行时智能体仍未收到符合预期的回复，则判定为工作流执行失败。
-        恢复运行后，index 和节点 index 都会重置。
-        恢复运行工作流也会产生 token 消耗，且与执行工作流（流式响应）时消耗的 token 数量相同。
-
-        :param workflow_id: 待执行的 Workflow ID，此工作流应已发布
-        :param event_id: 工作流执行中断事件 ID
-        :param resume_data: 恢复执行时，用户对智能体指定问题的回复
-        :param interrupt_type: 中断类型
-        """
-        url = f"{self._base_url}/v1/workflow/stream_resume"
+        """POST /v1/workflows/stream_resume (SSE)"""
+        url = f"{self._base_url}/v1/workflows/stream_resume"
         headers: Optional[dict] = kwargs.get("headers")
         body = {
             "workflow_id": workflow_id,
