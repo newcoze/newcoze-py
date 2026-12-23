@@ -1,15 +1,22 @@
 from .auth import AsyncAuth, AsyncTokenAuth, Auth, SyncAuth, TokenAuth
-from .config import COZE_CN_BASE_URL, COZE_COM_BASE_URL, DEFAULT_CONNECTION_LIMITS, DEFAULT_TIMEOUT
-from .coze import AsyncCoze, Coze
+from .config import DEFAULT_CONNECTION_LIMITS, DEFAULT_TIMEOUT
+from .client import AsyncClient, Client
 from .datasets import Dataset, DatasetFormatType, DatasetStatus, RetrieveDatasetResult, RetrievedChunk, SearchType
-from .exception import CozeAPIError, CozeError, CozeInvalidEventError
+from .exception import NewcozeAPIError, NewcozeError, NewcozeInvalidEventError
 from .log import setup_logging
-from .model import AsyncNumberPaged, AsyncStream, CozeModel, HTTPResponse, ListResponse, NumberPaged, Stream
+from .model import (
+    AsyncNumberPaged,
+    AsyncStream,
+    HTTPResponse,
+    ListResponse,
+    NewcozeModel,
+    NumberPaged,
+    Stream,
+)
 from .request import AsyncHTTPClient, SyncHTTPClient
 from .version import VERSION
 from .workflows import (
     ParameterSchema,
-    PublishStatus,
     WorkflowBasic,
     WorkflowInfo,
     WorkflowInputSchema,
@@ -23,7 +30,6 @@ from .workflows.chat import (
     ChatEventType,
     ChatInputMessage,
     ChatStatus,
-    ChatUsage,
     ClearChatContextResult,
     Message,
     MessageContentType,
@@ -51,12 +57,10 @@ from .workflows.runs.run_histories import (
 
 __all__ = [
     "VERSION",
-    "COZE_CN_BASE_URL",
-    "COZE_COM_BASE_URL",
     "DEFAULT_TIMEOUT",
     "DEFAULT_CONNECTION_LIMITS",
-    "Coze",
-    "AsyncCoze",
+    "Client",
+    "AsyncClient",
     "Auth",
     "SyncAuth",
     "AsyncAuth",
@@ -64,11 +68,11 @@ __all__ = [
     "AsyncTokenAuth",
     "SyncHTTPClient",
     "AsyncHTTPClient",
-    "CozeError",
-    "CozeAPIError",
-    "CozeInvalidEventError",
+    "NewcozeError",
+    "NewcozeAPIError",
+    "NewcozeInvalidEventError",
     "setup_logging",
-    "CozeModel",
+    "NewcozeModel",
     "HTTPResponse",
     "ListResponse",
     "NumberPaged",
@@ -76,7 +80,6 @@ __all__ = [
     "Stream",
     "AsyncStream",
     "WorkflowMode",
-    "PublishStatus",
     "WorkflowBasic",
     "ParameterSchema",
     "WorkflowInputSchema",
@@ -102,7 +105,6 @@ __all__ = [
     "ChatStatus",
     "ChatError",
     "Usage",
-    "ChatUsage",
     "SuggestReplyInfo",
     "Chat",
     "ChatEventType",

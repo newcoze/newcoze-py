@@ -1,12 +1,15 @@
 import httpx
 import pytest
 
-from cozepy import AsyncCoze, AsyncTokenAuth, Coze, DatasetFormatType, SearchType, TokenAuth
+from newcoze import AsyncClient, AsyncTokenAuth, Client, DatasetFormatType, SearchType, TokenAuth
+
+
+TEST_BASE_URL = "https://api.newcoze.test"
 
 
 class TestDatasets:
     def test_list_and_retrieve(self, respx_mock):
-        coze = Coze(auth=TokenAuth(token="ncz_token"))
+        client = Client(auth=TokenAuth(token="ncz_token"), base_url=TEST_BASE_URL)
         respx_mock.get("/v1/datasets").mock(
             httpx.Response(
                 200,
@@ -52,11 +55,11 @@ class TestDatasets:
             )
         )
 
-        page = coze.datasets.list(name="FAQ", format_type=DatasetFormatType.TEXT)
+        page = client.datasets.list(name="FAQ", format_type=DatasetFormatType.TEXT)
         assert page.total == 1
         assert page.items[0].dataset_id == "ds-1"
 
-        res = coze.datasets.retrieve(
+        res = client.datasets.retrieve(
             dataset_ids=["ds-1"], query="how to start", search_type=SearchType.HYBRID, top_k=5
         )
         assert len(res.chunks) == 1
@@ -64,9 +67,9 @@ class TestDatasets:
 
     @pytest.mark.asyncio
     async def test_async_retrieve(self, respx_mock):
-        coze = AsyncCoze(auth=AsyncTokenAuth(token="ncz_token"))
+        client = AsyncClient(auth=AsyncTokenAuth(token="ncz_token"), base_url=TEST_BASE_URL)
         respx_mock.post("/v1/datasets/retrieve").mock(
             httpx.Response(200, json={"code": 0, "msg": "", "data": {"chunks": []}})
         )
-        res = await coze.datasets.retrieve(dataset_ids=["ds-1"], query="q")
+        res = await client.datasets.retrieve(dataset_ids=["ds-1"], query="q")
         assert res.chunks == []

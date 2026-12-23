@@ -1,9 +1,9 @@
 from enum import IntEnum
 from typing import Dict, List, Optional
 
-from cozepy.model import AsyncNumberPaged, CozeModel, DynamicStrEnum, HTTPRequest, NumberPaged, NumberPagedResponse
-from cozepy.request import Requester
-from cozepy.util import remove_none_values, remove_url_trailing_slash
+from newcoze.model import AsyncNumberPaged, NewcozeModel, DynamicStrEnum, HTTPRequest, NumberPaged, NumberPagedResponse
+from newcoze.request import Requester
+from newcoze.util import remove_none_values, remove_url_trailing_slash
 
 
 class DatasetFormatType(IntEnum):
@@ -23,7 +23,7 @@ class SearchType(DynamicStrEnum):
     HYBRID = "hybrid"
 
 
-class Dataset(CozeModel):
+class Dataset(NewcozeModel):
     dataset_id: str
     name: str
     description: str = ""
@@ -31,11 +31,9 @@ class Dataset(CozeModel):
     status: DatasetStatus = DatasetStatus.ENABLED
     doc_count: int = 0
     slice_count: int = 0
-    created_at: int = 0
-    updated_at: int = 0
 
 
-class RetrievedChunk(CozeModel):
+class RetrievedChunk(NewcozeModel):
     slice_id: str
     document_id: str
     document_name: str = ""
@@ -45,11 +43,11 @@ class RetrievedChunk(CozeModel):
     extra: Dict[str, str] = {}
 
 
-class RetrieveDatasetResult(CozeModel):
+class RetrieveDatasetResult(NewcozeModel):
     chunks: List[RetrievedChunk] = []
 
 
-class _PrivateListDatasetsData(CozeModel, NumberPagedResponse[Dataset]):
+class _PrivateListDatasetsData(NewcozeModel, NumberPagedResponse[Dataset]):
     total_count: int
     dataset_list: List[Dataset]
 
@@ -114,7 +112,6 @@ class DatasetsClient(object):
         top_k: Optional[int] = None,
         min_score: Optional[float] = None,
         enable_rerank: Optional[bool] = None,
-        document_ids: Optional[List[str]] = None,
         **kwargs,
     ) -> RetrieveDatasetResult:
         """POST /v1/datasets/retrieve"""
@@ -128,7 +125,6 @@ class DatasetsClient(object):
                 "top_k": top_k,
                 "min_score": min_score,
                 "enable_rerank": enable_rerank,
-                "document_ids": document_ids,
             }
         )
         return self._requester.request("post", url, False, cast=RetrieveDatasetResult, headers=headers, body=body)
@@ -185,7 +181,6 @@ class AsyncDatasetsClient(object):
         top_k: Optional[int] = None,
         min_score: Optional[float] = None,
         enable_rerank: Optional[bool] = None,
-        document_ids: Optional[List[str]] = None,
         **kwargs,
     ) -> RetrieveDatasetResult:
         """POST /v1/datasets/retrieve"""
@@ -199,7 +194,6 @@ class AsyncDatasetsClient(object):
                 "top_k": top_k,
                 "min_score": min_score,
                 "enable_rerank": enable_rerank,
-                "document_ids": document_ids,
             }
         )
         return await self._requester.arequest(

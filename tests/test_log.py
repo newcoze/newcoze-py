@@ -2,7 +2,7 @@ import logging
 
 import pytest
 
-from cozepy import setup_logging
+from newcoze import setup_logging
 
 
 def test_log():

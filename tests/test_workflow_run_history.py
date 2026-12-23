@@ -1,12 +1,15 @@
 import httpx
 import pytest
 
-from cozepy import AsyncCoze, AsyncTokenAuth, Coze, TokenAuth, WorkflowExecuteStatus, WorkflowRunMode
+from newcoze import AsyncClient, AsyncTokenAuth, Client, TokenAuth, WorkflowExecuteStatus, WorkflowRunMode
+
+
+TEST_BASE_URL = "https://api.newcoze.test"
 
 
 class TestWorkflowRunHistory:
     def test_retrieve(self, respx_mock):
-        coze = Coze(auth=TokenAuth(token="ncz_token"))
+        client = Client(auth=TokenAuth(token="ncz_token"), base_url=TEST_BASE_URL)
         respx_mock.get("/v1/workflows/wf-1/run_histories/exec-1").mock(
             httpx.Response(
                 200,
@@ -25,14 +28,14 @@ class TestWorkflowRunHistory:
                 },
             )
         )
-        history = coze.workflows.runs.run_histories.retrieve(workflow_id="wf-1", execute_id="exec-1")
+        history = client.workflows.runs.run_histories.retrieve(workflow_id="wf-1", execute_id="exec-1")
         assert history.execute_id == "exec-1"
         assert history.execute_status == WorkflowExecuteStatus.SUCCESS
         assert history.run_mode == WorkflowRunMode.ASYNCHRONOUS
 
     @pytest.mark.asyncio
     async def test_async_retrieve(self, respx_mock):
-        coze = AsyncCoze(auth=AsyncTokenAuth(token="ncz_token"))
+        client = AsyncClient(auth=AsyncTokenAuth(token="ncz_token"), base_url=TEST_BASE_URL)
         respx_mock.get("/v1/workflows/wf-1/run_histories/exec-1").mock(
             httpx.Response(
                 200,
@@ -43,5 +46,5 @@ class TestWorkflowRunHistory:
                 },
             )
         )
-        history = await coze.workflows.runs.run_histories.retrieve(workflow_id="wf-1", execute_id="exec-1")
+        history = await client.workflows.runs.run_histories.retrieve(workflow_id="wf-1", execute_id="exec-1")
         assert history.execute_status == WorkflowExecuteStatus.RUNNING

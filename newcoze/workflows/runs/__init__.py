@@ -3,26 +3,26 @@ from typing import TYPE_CHECKING, Any, AsyncIterator, Dict, Optional
 
 import httpx
 
-from cozepy.model import AsyncIteratorHTTPResponse, AsyncStream, CozeModel, IteratorHTTPResponse, Stream
-from cozepy.request import Requester
-from cozepy.util import remove_none_values, remove_url_trailing_slash
-from cozepy.workflows.chat import Usage
+from newcoze.model import AsyncIteratorHTTPResponse, AsyncStream, NewcozeModel, IteratorHTTPResponse, Stream
+from newcoze.request import Requester
+from newcoze.util import remove_none_values, remove_url_trailing_slash
+from newcoze.workflows.chat import Usage
 
 if TYPE_CHECKING:
-    from cozepy.workflows.runs.run_histories import (
+    from newcoze.workflows.runs.run_histories import (
         AsyncWorkflowsRunsRunHistoriesClient,
         WorkflowsRunsRunHistoriesClient,
     )
 
 
-class InterruptData(CozeModel):
+class InterruptData(NewcozeModel):
     event_id: str
     type: int
     data: Optional[str] = None
     required_parameters: Optional[Dict[str, Any]] = None
 
 
-class WorkflowRunResult(CozeModel):
+class WorkflowRunResult(NewcozeModel):
     debug_url: str = ""
     data: Optional[str] = ""
     execute_id: Optional[str] = ""
@@ -38,7 +38,7 @@ class WorkflowEventType(str, Enum):
     UNKNOWN = "unknown"
 
 
-class WorkflowEventMessage(CozeModel):
+class WorkflowEventMessage(NewcozeModel):
     content: str = ""
     content_type: str = "text"
     node_id: Optional[str] = None
@@ -49,18 +49,18 @@ class WorkflowEventMessage(CozeModel):
     usage: Optional[Usage] = None
 
 
-class WorkflowEventInterrupt(CozeModel):
+class WorkflowEventInterrupt(NewcozeModel):
     interrupt_data: InterruptData
     node_title: Optional[str] = None
 
 
-class WorkflowEventError(CozeModel):
+class WorkflowEventError(NewcozeModel):
     error_code: int = 0
     error_message: str = ""
     debug_url: Optional[str] = None
 
 
-class WorkflowEvent(CozeModel):
+class WorkflowEvent(NewcozeModel):
     id: int
     event: WorkflowEventType
     message: Optional[WorkflowEventMessage] = None

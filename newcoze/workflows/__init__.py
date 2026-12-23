@@ -1,12 +1,12 @@
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
-from cozepy.model import AsyncNumberPaged, CozeModel, DynamicStrEnum, HTTPRequest, NumberPaged, NumberPagedResponse
-from cozepy.request import Requester
-from cozepy.util import remove_none_values, remove_url_trailing_slash
+from newcoze.model import AsyncNumberPaged, NewcozeModel, DynamicStrEnum, HTTPRequest, NumberPaged, NumberPagedResponse
+from newcoze.request import Requester
+from newcoze.util import remove_none_values, remove_url_trailing_slash
 
 if TYPE_CHECKING:
-    from cozepy.workflows.chat import AsyncWorkflowsChatClient, WorkflowsChatClient
-    from cozepy.workflows.runs import AsyncWorkflowsRunsClient, WorkflowsRunsClient
+    from newcoze.workflows.chat import AsyncWorkflowsChatClient, WorkflowsChatClient
+    from newcoze.workflows.runs import AsyncWorkflowsRunsClient, WorkflowsRunsClient
 
 
 class WorkflowMode(DynamicStrEnum):
@@ -14,24 +14,15 @@ class WorkflowMode(DynamicStrEnum):
     CHATFLOW = "chatflow"
 
 
-class PublishStatus(DynamicStrEnum):
-    ALL = "all"
-    PUBLISHED_ONLINE = "published_online"
-    UNPUBLISHED_DRAFT = "unpublished_draft"
-
-
-class WorkflowBasic(CozeModel):
+class WorkflowBasic(NewcozeModel):
     workflow_id: str
     workflow_name: str
     workflow_mode: WorkflowMode = WorkflowMode.WORKFLOW
     description: str = ""
-    icon_url: str = ""
     latest_version: str = ""
-    created_at: Optional[int] = None
-    updated_at: Optional[int] = None
 
 
-class ParameterSchema(CozeModel):
+class ParameterSchema(NewcozeModel):
     type: str
     required: bool = False
     description: Optional[str] = None
@@ -43,24 +34,24 @@ class ParameterSchema(CozeModel):
 ParameterSchema.model_rebuild()
 
 
-class WorkflowInputSchema(CozeModel):
+class WorkflowInputSchema(NewcozeModel):
     parameters: Dict[str, ParameterSchema] = {}
 
 
-class WorkflowOutputSchema(CozeModel):
+class WorkflowOutputSchema(NewcozeModel):
     terminate_plan: str = ""
     parameters: Optional[Dict[str, ParameterSchema]] = None
     content: Optional[str] = None
 
 
-class WorkflowInfo(CozeModel):
+class WorkflowInfo(NewcozeModel):
     workflow_detail: WorkflowBasic
     input: Optional[WorkflowInputSchema] = None
     output: Optional[WorkflowOutputSchema] = None
     chat_flow_role: Optional[Dict[str, Any]] = None
 
 
-class _PrivateListWorkflowData(CozeModel, NumberPagedResponse[WorkflowBasic]):
+class _PrivateListWorkflowData(NewcozeModel, NumberPagedResponse[WorkflowBasic]):
     items: List[WorkflowBasic]
     has_more: bool
 
@@ -120,7 +111,6 @@ class WorkflowsClient(object):
         self,
         *,
         workflow_mode: Optional[WorkflowMode] = None,
-        publish_status: Optional[PublishStatus] = None,
         page_num: int = 1,
         page_size: int = 20,
         **kwargs,
@@ -136,7 +126,6 @@ class WorkflowsClient(object):
                 params=remove_none_values(
                     {
                         "workflow_mode": workflow_mode,
-                        "publish_status": publish_status,
                         "page_num": i_page_num,
                         "page_size": i_page_size,
                     }
@@ -200,7 +189,6 @@ class AsyncWorkflowsClient(object):
         self,
         *,
         workflow_mode: Optional[WorkflowMode] = None,
-        publish_status: Optional[PublishStatus] = None,
         page_num: int = 1,
         page_size: int = 20,
         **kwargs,
@@ -216,7 +204,6 @@ class AsyncWorkflowsClient(object):
                 params=remove_none_values(
                     {
                         "workflow_mode": workflow_mode,
-                        "publish_status": publish_status,
                         "page_num": i_page_num,
                         "page_size": i_page_size,
                     }

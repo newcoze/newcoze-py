@@ -1,9 +1,9 @@
 import logging
 
-logger = logging.getLogger("cozepy")
+logger = logging.getLogger("newcoze")
 
 # config logger
-formatter = logging.Formatter("[cozepy][%(levelname)s][%(asctime)s] %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
+formatter = logging.Formatter("[newcoze][%(levelname)s][%(asctime)s] %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
 handler = logging.StreamHandler()
 handler.setFormatter(formatter)
 logger.propagate = False

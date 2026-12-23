@@ -1,12 +1,15 @@
 import httpx
 import pytest
 
-from cozepy import AsyncCoze, AsyncTokenAuth, Coze, PublishStatus, TokenAuth, WorkflowMode
+from newcoze import AsyncClient, AsyncTokenAuth, Client, TokenAuth, WorkflowMode
+
+
+TEST_BASE_URL = "https://api.newcoze.test"
 
 
 class TestWorkflows:
     def test_list_and_retrieve(self, respx_mock):
-        coze = Coze(auth=TokenAuth(token="ncz_token"))
+        client = Client(auth=TokenAuth(token="ncz_token"), base_url=TEST_BASE_URL)
         respx_mock.get("/v1/workflows").mock(
             httpx.Response(
                 200,
@@ -49,23 +52,23 @@ class TestWorkflows:
             )
         )
 
-        page = coze.workflows.list(workflow_mode=WorkflowMode.CHATFLOW, publish_status=PublishStatus.PUBLISHED_ONLINE)
+        page = client.workflows.list(workflow_mode=WorkflowMode.CHATFLOW)
         assert len(page.items) == 1
         assert page.items[0].workflow_id == "wf-1"
 
-        info = coze.workflows.retrieve(workflow_id="wf-1", include_input_output=True)
+        info = client.workflows.retrieve(workflow_id="wf-1", include_input_output=True)
         assert info.workflow_detail.workflow_name == "demo"
         assert info.input is not None
         assert info.input.parameters["USER_INPUT"].required is True
 
     @pytest.mark.asyncio
     async def test_async_list_and_retrieve(self, respx_mock):
-        coze = AsyncCoze(auth=AsyncTokenAuth(token="ncz_token"))
+        client = AsyncClient(auth=AsyncTokenAuth(token="ncz_token"), base_url=TEST_BASE_URL)
         respx_mock.get("/v1/workflows").mock(
             httpx.Response(
                 200,
                 json={"code": 0, "msg": "", "data": {"items": [], "has_more": False}},
             )
         )
-        page = await coze.workflows.list()
+        page = await client.workflows.list()
         assert page.items == []

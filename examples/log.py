@@ -5,20 +5,21 @@ This example is for the configuration of logs.
 import logging
 import os
 
-from cozepy import setup_logging
+from newcoze import setup_logging
 
 # open debug logging, default is warning
 setup_logging(level=logging.DEBUG)
 
-# Get an access_token through personal access token or oauth.
-coze_api_token = os.getenv("COZE_API_TOKEN")
+# The SDK does not embed any endpoint: you must set the OpenAPI base url explicitly.
+api_base = os.environ["NEWCOZE_API_BASE"]
+api_token = os.environ["NEWCOZE_API_TOKEN"]
 
-from cozepy import Coze, TokenAuth  # noqa
+from newcoze import Client, TokenAuth  # noqa
 
-# Init the Coze client through the access_token.
-coze = Coze(auth=TokenAuth(token=coze_api_token or "mock"))
+# Init the Client through the api key.
+client = Client(auth=TokenAuth(token=api_token), base_url=api_base)
 
 # Invoke a workflow run request with debug logging enabled.
-workflow = coze.workflows.runs.create(
+workflow = client.workflows.runs.create(
     workflow_id="workflow id",
 )

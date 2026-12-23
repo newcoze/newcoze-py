@@ -1,14 +1,10 @@
-import os
-from typing import Any, AsyncIterator, List, Optional
+from typing import Any, AsyncIterator, List
 
-import httpx
 import pytest
 
-from cozepy import COZE_COM_BASE_URL
-from cozepy.enterprises.members import EnterpriseMember, EnterpriseMemberRole
-from cozepy.model import HTTPResponse
-from cozepy.util import anext, base64_encode_string, dump_exclude_none, random_hex, remove_url_trailing_slash
-from cozepy.workflows.runs.run_histories import WorkflowRunMode
+from newcoze.util import anext, dump_exclude_none, remove_none_values, remove_url_trailing_slash
+from newcoze.workflows import WorkflowBasic, WorkflowMode
+from newcoze.workflows.runs.run_histories import WorkflowRunMode
 
 
 class ListAsyncIterator:
@@ -31,8 +27,9 @@ def to_async_iterator(lst: List[Any]) -> AsyncIterator:
     return ListAsyncIterator(lst)
 
 
-def test_base64_encode_string():
-    assert "aGk=" == base64_encode_string("hi")
+def logid_key() -> str:
+    """Header that carries the server side request log id."""
+    return "x-tt-logid"
 
 
 @pytest.mark.asyncio
@@ -45,52 +42,47 @@ async def test_anext():
 
 
 def test_remove_url_trailing_slash():
+    base = "https://api.newcoze.test"
     assert remove_url_trailing_slash(None) is None
-    assert remove_url_trailing_slash(COZE_COM_BASE_URL) == COZE_COM_BASE_URL
-    assert remove_url_trailing_slash(COZE_COM_BASE_URL + "/") == COZE_COM_BASE_URL
-    assert remove_url_trailing_slash(COZE_COM_BASE_URL + "//") == COZE_COM_BASE_URL
-    assert remove_url_trailing_slash(COZE_COM_BASE_URL + "///") == COZE_COM_BASE_URL
+    assert remove_url_trailing_slash(base) == base
+    assert remove_url_trailing_slash(base + "/") == base
+    assert remove_url_trailing_slash(base + "//") == base
+    assert remove_url_trailing_slash(base + "///") == base
 
 
-def logid_key():
-    return "x-tt-logid"
+def _basic() -> WorkflowBasic:
+    return WorkflowBasic(workflow_id="1", workflow_name="test")
 
 
-def read_file(path: str):
-    current_dir = os.path.dirname(os.path.abspath(__file__))
-    file_path = os.path.join(current_dir, path)
+def _basic_dict() -> dict:
+    return {
+        "workflow_id": "1",
+        "workflow_name": "test",
+        "workflow_mode": "workflow",
+        "description": "",
+        "latest_version": "",
+    }
 
-    with open(file_path, "r", encoding="utf-8") as file:
-        content = file.read()
-    return content
 
-
-def mock_response(content: Optional[str] = None) -> HTTPResponse:
-    if content:
-        return HTTPResponse(httpx.Response(200, content=content, headers={logid_key(): random_hex(10)}))
-    return HTTPResponse(httpx.Response(200, headers={logid_key(): random_hex(10)}))
+def test_remove_none_values():
+    assert remove_none_values({"a": 1, "b": None}) == {"a": 1}
+    assert remove_none_values({}) == {}
 
 
 def test_dump_exclude_none():
     # simple
     assert int(1) == dump_exclude_none(1)
     assert "test" == dump_exclude_none("test")
-    assert "enterprise_admin" == dump_exclude_none(EnterpriseMemberRole.ENTERPRISE_ADMIN)
+    assert "workflow" == dump_exclude_none(WorkflowMode.WORKFLOW)
     assert int(1) == dump_exclude_none(WorkflowRunMode.STREAMING)
-    assert {"role": "enterprise_admin", "user_id": "1"} == dump_exclude_none(
-        EnterpriseMember(user_id="1", role=EnterpriseMemberRole.ENTERPRISE_ADMIN)
-    )
+    assert _basic_dict() == dump_exclude_none(_basic())
     # dict
     assert {"a": 1} == dump_exclude_none({"a": 1})
     assert {"a": 1} == dump_exclude_none({"a": 1, "b": None})
     # dict of dict
     assert {"a": {"b": 1}} == dump_exclude_none({"a": {"b": 1}})
-    assert {"a": {"role": "enterprise_admin", "user_id": "1"}} == dump_exclude_none(
-        {"a": EnterpriseMember(user_id="1", role=EnterpriseMemberRole.ENTERPRISE_ADMIN)}
-    )
-    assert [{"a": {"role": "enterprise_admin", "user_id": "1"}}] == dump_exclude_none(
-        [{"a": EnterpriseMember(user_id="1", role=EnterpriseMemberRole.ENTERPRISE_ADMIN)}]
-    )
+    assert {"a": _basic_dict()} == dump_exclude_none({"a": _basic()})
+    assert [{"a": _basic_dict()}] == dump_exclude_none([{"a": _basic()}])
     # list
     assert [1] == dump_exclude_none([1])
     assert dump_exclude_none(None) is None

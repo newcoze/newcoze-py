@@ -82,7 +82,7 @@ class EnumNamingRule(RegulationRule):
                 # 处理 DynamicStrEnum 这种情况
                 elif base.attr in ["DynamicStrEnum", "IntEnum"]:
                     return True
-                # 处理 cozepy.model.DynamicStrEnum 这种情况
+                # 处理 newcoze.model.DynamicStrEnum 这种情况
                 elif isinstance(base.value, ast.Attribute) and base.attr in ["DynamicStrEnum", "IntEnum"]:
                     return True
         return False
@@ -262,7 +262,7 @@ class SDKRegulationChecker:
 
 def main():
     parser = argparse.ArgumentParser(description="SDK 规范性检查工具")
-    parser.add_argument("path", nargs="?", default="cozepy", help="要检查的路径 (默认: cozepy)")
+    parser.add_argument("path", nargs="?", default="newcoze", help="要检查的路径 (默认: newcoze)")
     parser.add_argument("--format", choices=["text", "json"], default="text", help="输出格式 (默认: text)")
     parser.add_argument("--include", nargs="*", default=["*.py"], help="包含的文件模式 (默认: *.py)")
     parser.add_argument(

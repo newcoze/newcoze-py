@@ -1,10 +1,10 @@
 from enum import Enum, IntEnum
 from typing import Optional
 
-from cozepy.model import CozeModel, ListResponse
-from cozepy.request import Requester
-from cozepy.util import remove_url_trailing_slash
-from cozepy.workflows.chat import Usage
+from newcoze.model import NewcozeModel, ListResponse
+from newcoze.request import Requester
+from newcoze.util import remove_url_trailing_slash
+from newcoze.workflows.chat import Usage
 
 
 class WorkflowExecuteStatus(str, Enum):
@@ -20,7 +20,7 @@ class WorkflowRunMode(IntEnum):
     ASYNCHRONOUS = 2
 
 
-class WorkflowRunHistory(CozeModel):
+class WorkflowRunHistory(NewcozeModel):
     execute_id: str
     workflow_id: str = ""
     execute_status: WorkflowExecuteStatus

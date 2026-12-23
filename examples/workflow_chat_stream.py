@@ -1,15 +1,16 @@
 import os
 
-from cozepy import COZE_CN_BASE_URL, ChatEventType, ChatInputMessage, Coze, TokenAuth
+from newcoze import ChatEventType, ChatInputMessage, Client, TokenAuth
 
-coze_api_token = os.getenv("NEWCOZE_API_TOKEN") or os.getenv("COZE_API_TOKEN")
-coze_api_base = os.getenv("NEWCOZE_API_BASE") or os.getenv("COZE_API_BASE") or COZE_CN_BASE_URL
-workflow_id = os.getenv("NEWCOZE_WORKFLOW_ID") or os.getenv("COZE_WORKFLOW_ID")
+# The SDK does not embed any endpoint: you must set the OpenAPI base url explicitly.
+api_token = os.environ["NEWCOZE_API_TOKEN"]
+api_base = os.environ["NEWCOZE_API_BASE"]
+workflow_id = os.getenv("NEWCOZE_WORKFLOW_ID") or "your workflow id"
 
-coze = Coze(auth=TokenAuth(token=coze_api_token), base_url=coze_api_base)
+client = Client(auth=TokenAuth(token=api_token), base_url=api_base)
 
 conversation_id = None
-for event in coze.workflows.chat.stream(
+for event in client.workflows.chat.stream(
     workflow_id=workflow_id,
     message=ChatInputMessage.build_text("How are you?"),
 ):
@@ -22,5 +23,5 @@ for event in coze.workflows.chat.stream(
         print("token usage:", event.chat.usage.token_count)
 
 if conversation_id:
-    cleared = coze.workflows.chat.clear(conversation_id=conversation_id, workflow_id=workflow_id)
+    cleared = client.workflows.chat.clear(conversation_id=conversation_id, workflow_id=workflow_id)
     print("cleared context, new section_id:", cleared.id)

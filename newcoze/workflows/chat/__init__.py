@@ -3,9 +3,10 @@ from typing import Any, AsyncIterator, Dict, List, Optional, Union
 
 import httpx
 
-from cozepy.model import AsyncIteratorHTTPResponse, AsyncStream, CozeModel, DynamicStrEnum, IteratorHTTPResponse, Stream
-from cozepy.request import Requester
-from cozepy.util import remove_none_values, remove_url_trailing_slash
+from newcoze.exception import NewcozeAPIError
+from newcoze.model import AsyncIteratorHTTPResponse, AsyncStream, NewcozeModel, DynamicStrEnum, IteratorHTTPResponse, Stream
+from newcoze.request import Requester
+from newcoze.util import remove_none_values, remove_url_trailing_slash
 
 
 class MessageRole(DynamicStrEnum):
@@ -18,28 +19,21 @@ class MessageType(DynamicStrEnum):
     UNKNOWN = ""
     QUESTION = "question"
     ANSWER = "answer"
-    FUNCTION_CALL = "function_call"
-    TOOL_OUTPUT = "tool_output"
-    TOOL_RESPONSE = "tool_response"
     FOLLOW_UP = "follow_up"
-    VERBOSE = "verbose"
 
 
 class MessageContentType(DynamicStrEnum):
     TEXT = "text"
     OBJECT_STRING = "object_string"
-    CARD = "card"
-    AUDIO = "audio"
 
 
 class MessageObjectStringType(DynamicStrEnum):
     TEXT = "text"
     FILE = "file"
     IMAGE = "image"
-    AUDIO = "audio"
 
 
-class MessageObjectString(CozeModel):
+class MessageObjectString(NewcozeModel):
     type: MessageObjectStringType
     text: Optional[str] = None
     file_url: Optional[str] = None
@@ -56,12 +50,8 @@ class MessageObjectString(CozeModel):
     def build_file(file_url: str) -> "MessageObjectString":
         return MessageObjectString(type=MessageObjectStringType.FILE, file_url=file_url)
 
-    @staticmethod
-    def build_audio(file_url: str) -> "MessageObjectString":
-        return MessageObjectString(type=MessageObjectStringType.AUDIO, file_url=file_url)
 
-
-class ChatInputMessage(CozeModel):
+class ChatInputMessage(NewcozeModel):
     content: str
     content_type: MessageContentType = MessageContentType.TEXT
     meta_data: Optional[Dict[str, str]] = None
@@ -81,7 +71,7 @@ class ChatInputMessage(CozeModel):
         )
 
 
-class Message(CozeModel):
+class Message(NewcozeModel):
     id: str = ""
     chat_id: str = ""
     conversation_id: str = ""
@@ -107,26 +97,24 @@ class ChatStatus(DynamicStrEnum):
     CANCELED = "canceled"
 
 
-class ChatError(CozeModel):
+class ChatError(NewcozeModel):
     code: int = 0
     msg: str = ""
+    debug_url: Optional[str] = None
 
 
-class Usage(CozeModel):
+class Usage(NewcozeModel):
     input_count: int = 0
     output_count: int = 0
     token_count: int = 0
 
 
-ChatUsage = Usage
-
-
-class SuggestReplyInfo(CozeModel):
+class SuggestReplyInfo(NewcozeModel):
     suggest_reply_mode: Optional[int] = None
     customized_suggest_prompt: Optional[str] = None
 
 
-class Chat(CozeModel):
+class Chat(NewcozeModel):
     id: str
     conversation_id: str
     workflow_id: str = ""
@@ -154,17 +142,33 @@ class ChatEventType(DynamicStrEnum):
     UNKNOWN = "unknown"
 
 
-class ChatEvent(CozeModel):
+class ChatEvent(NewcozeModel):
     event: ChatEventType
     chat: Optional[Chat] = None
     message: Optional[Message] = None
     unknown: Optional[Dict] = None
 
 
-class ClearChatContextResult(CozeModel):
+class ClearChatContextResult(NewcozeModel):
     id: str
     conversation_id: str
     workflow_id: str = ""
+
+
+def _chat_error_to_api_error(event_data: str, raw_response: httpx.Response) -> NewcozeAPIError:
+    """Turn a chat stream ``error`` event into a typed :class:`NewcozeAPIError`."""
+    logid = raw_response.headers.get("x-tt-logid")
+    try:
+        payload = json.loads(event_data)
+    except (TypeError, ValueError):
+        return NewcozeAPIError(None, event_data, logid)
+    if not isinstance(payload, dict):
+        return NewcozeAPIError(None, event_data, logid)
+    try:
+        err = ChatError.model_validate(payload)
+    except Exception:
+        return NewcozeAPIError(None, event_data, logid)
+    return NewcozeAPIError(err.code or None, err.msg, logid, err.debug_url)
 
 
 def _chat_stream_handler(data: Dict, raw_response: httpx.Response) -> Optional[ChatEvent]:
@@ -173,7 +177,7 @@ def _chat_stream_handler(data: Dict, raw_response: httpx.Response) -> Optional[C
     if event == ChatEventType.DONE:
         return None
     elif event == ChatEventType.ERROR:
-        raise Exception(f"error event: {event_data}")
+        raise _chat_error_to_api_error(event_data, raw_response)
     elif event in [
         ChatEventType.CONVERSATION_MESSAGE_DELTA,
         ChatEventType.CONVERSATION_MESSAGE_COMPLETED,

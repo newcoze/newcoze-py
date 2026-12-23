@@ -1,16 +1,15 @@
-from enum import Enum
 from typing import Optional
 
 
-class CozeError(Exception):
+class NewcozeError(Exception):
     """
-    base class for all coze errors
+    base class for all newcoze errors
     """
 
     pass
 
 
-class CozeAPIError(CozeError):
+class NewcozeAPIError(NewcozeError):
     def __init__(
         self, code: Optional[int] = None, msg: str = "", logid: Optional[str] = None, debug_url: Optional[str] = None
     ):
@@ -30,24 +29,7 @@ class CozeAPIError(CozeError):
                 super().__init__(f"msg: {msg}, logid: {logid}")
 
 
-class CozePKCEAuthErrorType(str, Enum):
-    AUTHORIZATION_PENDING = "authorization_pending"
-    SLOW_DOWN = "slow_down"
-    ACCESS_DENIED = "access_denied"
-    EXPIRED_TOKEN = "expired_token"
-
-
-COZE_PKCE_AUTH_ERROR_TYPE_ENUMS = set(e.value for e in CozePKCEAuthErrorType)
-
-
-class CozePKCEAuthError(CozeError):
-    def __init__(self, error: CozePKCEAuthErrorType, logid: Optional[str] = None):
-        super().__init__(f"pkce auth error: {error.value}")
-        self.error = error
-        self.logid = logid
-
-
-class CozeInvalidEventError(CozeError):
+class NewcozeInvalidEventError(NewcozeError):
     def __init__(self, field: str = "", data: str = "", logid: str = ""):
         self.field = field
         self.data = data

@@ -35,11 +35,11 @@ def user_agent():
     os_name = platform.system().lower()
     os_version = get_os_version()
 
-    return f"cozepy/{VERSION} python/{python_version} {os_name}/{os_version}".lower()
+    return f"newcoze/{VERSION} python/{python_version} {os_name}/{os_version}".lower()
 
 
 @lru_cache(maxsize=1)
-def coze_client_user_agent() -> str:
+def newcoze_client_user_agent() -> str:
     ua = {
         "version": VERSION,
         "lang": "python",

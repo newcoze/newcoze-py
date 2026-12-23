@@ -1,25 +1,33 @@
 import warnings
 from typing import TYPE_CHECKING, Optional
 
-from cozepy.auth import Auth, SyncAuth
-from cozepy.config import COZE_COM_BASE_URL
-from cozepy.request import AsyncHTTPClient, Requester, SyncHTTPClient
-from cozepy.util import remove_url_trailing_slash
+from newcoze.auth import Auth, SyncAuth
+from newcoze.request import AsyncHTTPClient, Requester, SyncHTTPClient
+from newcoze.util import remove_url_trailing_slash
 
 if TYPE_CHECKING:
     from .datasets import AsyncDatasetsClient, DatasetsClient
     from .workflows import AsyncWorkflowsClient, WorkflowsClient
 
 
-class Coze(object):
+def _check_base_url(base_url: str) -> str:
+    if not base_url:
+        raise ValueError(
+            "base_url is required: please set the Newcoze OpenAPI endpoint explicitly, "
+            "e.g. base_url='https://your-newcoze-host'"
+        )
+    return remove_url_trailing_slash(base_url)
+
+
+class Client(object):
     def __init__(
         self,
         auth: Auth,
-        base_url: str = COZE_COM_BASE_URL,
+        base_url: str,
         http_client: Optional[SyncHTTPClient] = None,
     ):
         self._auth = auth
-        self._base_url = remove_url_trailing_slash(base_url)
+        self._base_url = _check_base_url(base_url)
         self._requester = Requester(auth=auth, sync_client=http_client)
 
         self._workflows: Optional[WorkflowsClient] = None
@@ -42,18 +50,18 @@ class Coze(object):
         return self._datasets
 
 
-class AsyncCoze(object):
+class AsyncClient(object):
     def __init__(
         self,
         auth: Auth,
-        base_url: str = COZE_COM_BASE_URL,
+        base_url: str,
         http_client: Optional[AsyncHTTPClient] = None,
     ):
         self._auth = auth
-        self._base_url = remove_url_trailing_slash(base_url)
+        self._base_url = _check_base_url(base_url)
         if isinstance(auth, SyncAuth):
             warnings.warn(
-                "Using SyncAuth with AsyncCoze is deprecated; prefer AsyncTokenAuth.",
+                "Using SyncAuth with AsyncClient is deprecated; prefer AsyncTokenAuth.",
                 DeprecationWarning,
                 stacklevel=2,
             )

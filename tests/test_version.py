@@ -1,8 +1,8 @@
-from cozepy import VERSION
-from cozepy.version import user_agent
+from newcoze import VERSION
+from newcoze.version import user_agent
 
 
 def test_user_agent():
     res = user_agent()
-    assert f"cozepy/{VERSION}" in res
+    assert f"newcoze/{VERSION}" in res
     assert "python" in res

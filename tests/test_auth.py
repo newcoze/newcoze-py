@@ -1,6 +1,6 @@
 import pytest
 
-from cozepy import AsyncTokenAuth, TokenAuth
+from newcoze import AsyncTokenAuth, TokenAuth
 
 
 class TestAuth:
