@@ -1,20 +1,10 @@
-from enum import IntEnum
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Union
+
+from pydantic import Field
 
 from newcoze.model import AsyncNumberPaged, NewcozeModel, DynamicStrEnum, HTTPRequest, NumberPaged, NumberPagedResponse
 from newcoze.request import Requester
 from newcoze.util import remove_none_values, remove_url_trailing_slash
-
-
-class DatasetFormatType(IntEnum):
-    TEXT = 0
-    TABLE = 1
-    IMAGE = 2
-
-
-class DatasetStatus(IntEnum):
-    ENABLED = 1
-    DISABLED = 3
 
 
 class SearchType(DynamicStrEnum):
@@ -27,10 +17,38 @@ class Dataset(NewcozeModel):
     dataset_id: str
     name: str
     description: str = ""
-    format_type: DatasetFormatType = DatasetFormatType.TEXT
-    status: DatasetStatus = DatasetStatus.ENABLED
+    icon_uri: str = ""
+    latest_version: str = ""
+    latest_release_id: str = ""
     doc_count: int = 0
     slice_count: int = 0
+
+
+class DatasetRef(NewcozeModel):
+    dataset_id: str
+    version: Optional[str] = None
+
+
+class ResolvedDataset(NewcozeModel):
+    dataset_id: str
+    version: str = ""
+    release_id: str = ""
+    manifest_hash: str = ""
+
+
+class DatasetVersion(NewcozeModel):
+    dataset_id: str
+    version: str
+    release_id: str = ""
+    doc_count: int = 0
+    slice_count: int = 0
+    manifest_hash: str = ""
+    published_at: int = 0
+
+
+class ListDatasetVersionsData(NewcozeModel):
+    versions: List[DatasetVersion] = Field(default_factory=list)
+    total_count: int = 0
 
 
 class RetrievedChunk(NewcozeModel):
@@ -39,12 +57,17 @@ class RetrievedChunk(NewcozeModel):
     document_name: str = ""
     dataset_id: str
     content: str
+    context_content: str = ""
     score: float = 0.0
+    version: str = ""
+    release_id: str = ""
+    manifest_hash: str = ""
     extra: Dict[str, str] = {}
 
 
 class RetrieveDatasetResult(NewcozeModel):
     chunks: List[RetrievedChunk] = []
+    resolved: Optional[List[ResolvedDataset]] = None
 
 
 class _PrivateListDatasetsData(NewcozeModel, NumberPagedResponse[Dataset]):
@@ -70,7 +93,6 @@ class DatasetsClient(object):
         self,
         *,
         name: Optional[str] = None,
-        format_type: Optional[DatasetFormatType] = None,
         page_num: int = 1,
         page_size: int = 20,
         **kwargs,
@@ -87,7 +109,6 @@ class DatasetsClient(object):
                 params=remove_none_values(
                     {
                         "name": name,
-                        "format_type": int(format_type) if format_type is not None else None,
                         "page_size": i_page_size,
                         "page_num": i_page_num,
                     }
@@ -106,7 +127,7 @@ class DatasetsClient(object):
     def retrieve(
         self,
         *,
-        dataset_ids: List[str],
+        datasets: List[Union[DatasetRef, dict]],
         query: str,
         search_type: Optional[SearchType] = None,
         top_k: Optional[int] = None,
@@ -115,11 +136,19 @@ class DatasetsClient(object):
         **kwargs,
     ) -> RetrieveDatasetResult:
         """POST /v1/datasets/retrieve"""
+        if not datasets:
+            raise ValueError("datasets is required and dataset_ids is no longer supported")
+        normalized_datasets = [
+            d.model_dump(exclude_none=True)
+            if isinstance(d, DatasetRef)
+            else DatasetRef(**d).model_dump(exclude_none=True)
+            for d in datasets
+        ]
         url = f"{self._base_url}/v1/datasets/retrieve"
         headers: Optional[dict] = kwargs.get("headers")
         body = remove_none_values(
             {
-                "dataset_ids": dataset_ids,
+                "datasets": normalized_datasets,
                 "query": query,
                 "search_type": search_type,
                 "top_k": top_k,
@@ -128,6 +157,28 @@ class DatasetsClient(object):
             }
         )
         return self._requester.request("post", url, False, cast=RetrieveDatasetResult, headers=headers, body=body)
+
+    def list_versions(
+        self,
+        dataset_id: str,
+        *,
+        page_num: int = 1,
+        page_size: int = 20,
+        **kwargs,
+    ) -> ListDatasetVersionsData:
+        """GET /v1/datasets/{dataset_id}/versions (only active versions)"""
+        dataset_id = str(dataset_id).strip()
+        if not dataset_id.isdigit():
+            raise ValueError("dataset_id must be a numeric string")
+        url = f"{self._base_url}/v1/datasets/{dataset_id}/versions"
+        return self._requester.request(
+            "get",
+            url,
+            False,
+            cast=ListDatasetVersionsData,
+            params=remove_none_values({"page_num": page_num, "page_size": page_size}),
+            headers=kwargs.get("headers"),
+        )
 
 
 class AsyncDatasetsClient(object):
@@ -139,7 +190,6 @@ class AsyncDatasetsClient(object):
         self,
         *,
         name: Optional[str] = None,
-        format_type: Optional[DatasetFormatType] = None,
         page_num: int = 1,
         page_size: int = 20,
         **kwargs,
@@ -156,7 +206,6 @@ class AsyncDatasetsClient(object):
                 params=remove_none_values(
                     {
                         "name": name,
-                        "format_type": int(format_type) if format_type is not None else None,
                         "page_size": i_page_size,
                         "page_num": i_page_num,
                     }
@@ -175,7 +224,7 @@ class AsyncDatasetsClient(object):
     async def retrieve(
         self,
         *,
-        dataset_ids: List[str],
+        datasets: List[Union[DatasetRef, dict]],
         query: str,
         search_type: Optional[SearchType] = None,
         top_k: Optional[int] = None,
@@ -184,11 +233,19 @@ class AsyncDatasetsClient(object):
         **kwargs,
     ) -> RetrieveDatasetResult:
         """POST /v1/datasets/retrieve"""
+        if not datasets:
+            raise ValueError("datasets is required and dataset_ids is no longer supported")
+        normalized_datasets = [
+            d.model_dump(exclude_none=True)
+            if isinstance(d, DatasetRef)
+            else DatasetRef(**d).model_dump(exclude_none=True)
+            for d in datasets
+        ]
         url = f"{self._base_url}/v1/datasets/retrieve"
         headers: Optional[dict] = kwargs.get("headers")
         body = remove_none_values(
             {
-                "dataset_ids": dataset_ids,
+                "datasets": normalized_datasets,
                 "query": query,
                 "search_type": search_type,
                 "top_k": top_k,
@@ -198,4 +255,26 @@ class AsyncDatasetsClient(object):
         )
         return await self._requester.arequest(
             "post", url, False, cast=RetrieveDatasetResult, headers=headers, body=body
+        )
+
+    async def list_versions(
+        self,
+        dataset_id: str,
+        *,
+        page_num: int = 1,
+        page_size: int = 20,
+        **kwargs,
+    ) -> ListDatasetVersionsData:
+        """GET /v1/datasets/{dataset_id}/versions (only active versions)"""
+        dataset_id = str(dataset_id).strip()
+        if not dataset_id.isdigit():
+            raise ValueError("dataset_id must be a numeric string")
+        url = f"{self._base_url}/v1/datasets/{dataset_id}/versions"
+        return await self._requester.arequest(
+            "get",
+            url,
+            False,
+            cast=ListDatasetVersionsData,
+            params=remove_none_values({"page_num": page_num, "page_size": page_size}),
+            headers=kwargs.get("headers"),
         )

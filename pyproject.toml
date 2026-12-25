@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "newcoze"
-version = "0.20.0"
+version = "0.21.0"
 description = "Newcoze OpenAPI v1 SDK for Python"
 readme = "README.md"
 license = "MIT"

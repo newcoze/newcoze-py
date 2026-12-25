@@ -1,7 +1,16 @@
 from .auth import AsyncAuth, AsyncTokenAuth, Auth, SyncAuth, TokenAuth
 from .config import DEFAULT_CONNECTION_LIMITS, DEFAULT_TIMEOUT
 from .client import AsyncClient, Client
-from .datasets import Dataset, DatasetFormatType, DatasetStatus, RetrieveDatasetResult, RetrievedChunk, SearchType
+from .datasets import (
+    Dataset,
+    DatasetRef,
+    DatasetVersion,
+    ListDatasetVersionsData,
+    ResolvedDataset,
+    RetrieveDatasetResult,
+    RetrievedChunk,
+    SearchType,
+)
 from .exception import NewcozeAPIError, NewcozeError, NewcozeInvalidEventError
 from .log import setup_logging
 from .model import (
@@ -110,8 +119,10 @@ __all__ = [
     "ChatEventType",
     "ChatEvent",
     "ClearChatContextResult",
-    "DatasetFormatType",
-    "DatasetStatus",
+    "DatasetRef",
+    "DatasetVersion",
+    "ResolvedDataset",
+    "ListDatasetVersionsData",
     "SearchType",
     "Dataset",
     "RetrievedChunk",
