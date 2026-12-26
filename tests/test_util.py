@@ -29,7 +29,7 @@ def to_async_iterator(lst: List[Any]) -> AsyncIterator:
 
 def logid_key() -> str:
     """Header that carries the server side request log id."""
-    return "x-tt-logid"
+    return "x-log-id"
 
 
 @pytest.mark.asyncio

@@ -12,7 +12,7 @@ from .test_util import to_async_iterator
 
 
 def mock_response() -> HTTPResponse:
-    return HTTPResponse(httpx.Response(200, headers={"x-tt-logid": "test-log-id"}))
+    return HTTPResponse(httpx.Response(200, headers={"x-log-id": "test-log-id"}))
 
 
 def mock_sync_handler(d: Dict[str, str], response: Response):

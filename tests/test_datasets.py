@@ -18,7 +18,7 @@ TEST_BASE_URL = "https://api.newcoze.test"
 
 class TestDatasets:
     def test_list_and_retrieve(self, respx_mock):
-        client = Client(auth=TokenAuth(token="ncz_token"), base_url=TEST_BASE_URL)
+        client = Client(auth=TokenAuth(token="sk-token"), base_url=TEST_BASE_URL)
         respx_mock.get("/v1/datasets").mock(
             httpx.Response(
                 200,
@@ -32,7 +32,6 @@ class TestDatasets:
                                 "dataset_id": "1000001",
                                 "name": "FAQ",
                                 "description": "",
-                                "icon_uri": "",
                                 "source_type": 0,
                                 "latest_version": "v1.0.2",
                                 "latest_release_id": "8001",
@@ -96,7 +95,7 @@ class TestDatasets:
         assert body["retrieval_setting"] == {"top_k": 5, "score_threshold": 0.5}
 
     def test_list_versions_and_validation(self, respx_mock):
-        client = Client(auth=TokenAuth(token="ncz_token"), base_url=TEST_BASE_URL)
+        client = Client(auth=TokenAuth(token="sk-token"), base_url=TEST_BASE_URL)
         respx_mock.get("https://api.newcoze.test/v1/datasets/1000001/versions").mock(
             httpx.Response(
                 200,
@@ -147,7 +146,7 @@ class TestDatasets:
 
     @pytest.mark.asyncio
     async def test_async_retrieve(self, respx_mock):
-        client = AsyncClient(auth=AsyncTokenAuth(token="ncz_token"), base_url=TEST_BASE_URL)
+        client = AsyncClient(auth=AsyncTokenAuth(token="sk-token"), base_url=TEST_BASE_URL)
         route = respx_mock.post("/v1/datasets/retrieval").mock(
             httpx.Response(200, json={"records": [], "knowledge_id": "1000001", "version": "v1.0.0"})
         )
@@ -160,7 +159,7 @@ class TestDatasets:
 
     @pytest.mark.asyncio
     async def test_list_versions_async(self, respx_mock):
-        client = AsyncClient(auth=AsyncTokenAuth(token="ncz_token"), base_url=TEST_BASE_URL)
+        client = AsyncClient(auth=AsyncTokenAuth(token="sk-token"), base_url=TEST_BASE_URL)
         respx_mock.get("https://api.newcoze.test/v1/datasets/1000001/versions").mock(
             httpx.Response(
                 200,

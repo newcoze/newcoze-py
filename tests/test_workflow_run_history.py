@@ -9,7 +9,7 @@ TEST_BASE_URL = "https://api.newcoze.test"
 
 class TestWorkflowRunHistory:
     def test_retrieve(self, respx_mock):
-        client = Client(auth=TokenAuth(token="ncz_token"), base_url=TEST_BASE_URL)
+        client = Client(auth=TokenAuth(token="sk-token"), base_url=TEST_BASE_URL)
         respx_mock.get("/v1/workflows/wf-1/run_histories/exec-1").mock(
             httpx.Response(
                 200,
@@ -35,7 +35,7 @@ class TestWorkflowRunHistory:
 
     @pytest.mark.asyncio
     async def test_async_retrieve(self, respx_mock):
-        client = AsyncClient(auth=AsyncTokenAuth(token="ncz_token"), base_url=TEST_BASE_URL)
+        client = AsyncClient(auth=AsyncTokenAuth(token="sk-token"), base_url=TEST_BASE_URL)
         respx_mock.get("/v1/workflows/wf-1/run_histories/exec-1").mock(
             httpx.Response(
                 200,

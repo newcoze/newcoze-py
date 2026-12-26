@@ -23,4 +23,4 @@ event: conversation.chat.completed
 data: {"id":"id_1111","conversation_id":"conv_111111111","created_at":1735115982,"completed_at":1735115983,"last_error":{"code":0,"msg":""},"status":"completed","usage":{"token_count":32,"output_count":11,"input_count":21},"section_id":"conv_111111111"}
 
 event: done
-data: {"debug_url":"https://www.coze.cn/work_flow?execute_id=execute_1111\u0026space_id=space_111\u0026workflow_id=workflow_1111"}
+data: {"debug_url":"https://newcoze.example.com/work_flow?execute_id=execute_1111\u0026space_id=space_111\u0026workflow_id=workflow_1111"}

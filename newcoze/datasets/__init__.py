@@ -17,7 +17,6 @@ class Dataset(NewcozeModel):
     dataset_id: str
     name: str
     description: str = ""
-    icon_uri: str = ""
     source_type: int = 0
     latest_version: str = ""
     latest_release_id: str = ""
@@ -43,6 +42,7 @@ class DatasetVersion(NewcozeModel):
 class ListDatasetVersionsData(NewcozeModel):
     versions: List[DatasetVersion] = Field(default_factory=list)
     total_count: int = 0
+    has_more: bool = False
 
 
 class RetrievedRecord(NewcozeModel):
@@ -62,13 +62,14 @@ class RetrieveDatasetResult(NewcozeModel):
 
 class _PrivateListDatasetsData(NewcozeModel, NumberPagedResponse[Dataset]):
     total_count: int
+    has_more: Optional[bool] = None
     dataset_list: List[Dataset]
 
     def get_total(self) -> Optional[int]:
         return self.total_count
 
     def get_has_more(self) -> Optional[bool]:
-        return None
+        return self.has_more
 
     def get_items(self) -> List[Dataset]:
         return self.dataset_list

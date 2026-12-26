@@ -9,7 +9,7 @@ TEST_BASE_URL = "https://api.newcoze.test"
 
 class TestWorkflowsChat:
     def test_stream_and_clear(self, respx_mock):
-        client = Client(auth=TokenAuth(token="ncz_token"), base_url=TEST_BASE_URL)
+        client = Client(auth=TokenAuth(token="sk-token"), base_url=TEST_BASE_URL)
         sse = (
             "id: 1\n"
             "event: conversation.chat.created\n"
@@ -43,7 +43,7 @@ class TestWorkflowsChat:
         assert cleared.id == "s2"
 
     def test_error_event_raises_api_error(self, respx_mock):
-        client = Client(auth=TokenAuth(token="ncz_token"), base_url=TEST_BASE_URL)
+        client = Client(auth=TokenAuth(token="sk-token"), base_url=TEST_BASE_URL)
         sse = (
             "id: 1\n"
             "event: error\n"
@@ -66,7 +66,7 @@ class TestWorkflowsChat:
 
     @pytest.mark.asyncio
     async def test_async_clear(self, respx_mock):
-        client = AsyncClient(auth=AsyncTokenAuth(token="ncz_token"), base_url=TEST_BASE_URL)
+        client = AsyncClient(auth=AsyncTokenAuth(token="sk-token"), base_url=TEST_BASE_URL)
         respx_mock.post("/v1/workflows/chat/clear").mock(
             httpx.Response(
                 200,

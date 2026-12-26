@@ -42,7 +42,7 @@ class HTTPResponse(object):
     def logid(self) -> str:
         if self._raw_response is None:
             return ""
-        return self._raw_response.headers.get("x-tt-logid")
+        return self._raw_response.headers.get("x-log-id")
 
 
 class NewcozeModel(BaseModel):

@@ -9,7 +9,7 @@ TEST_BASE_URL = "https://api.newcoze.test"
 
 class TestWorkflowsRuns:
     def test_create_and_resume(self, respx_mock):
-        client = Client(auth=TokenAuth(token="ncz_token"), base_url=TEST_BASE_URL)
+        client = Client(auth=TokenAuth(token="sk-token"), base_url=TEST_BASE_URL)
         respx_mock.post("/v1/workflows/run").mock(
             httpx.Response(
                 200,
@@ -46,7 +46,7 @@ class TestWorkflowsRuns:
         assert resumed.execute_id == "exec-2"
 
     def test_create_with_interrupt_data(self, respx_mock):
-        client = Client(auth=TokenAuth(token="ncz_token"), base_url=TEST_BASE_URL)
+        client = Client(auth=TokenAuth(token="sk-token"), base_url=TEST_BASE_URL)
         respx_mock.post("/v1/workflows/run").mock(
             httpx.Response(
                 200,
@@ -74,7 +74,7 @@ class TestWorkflowsRuns:
         assert res.interrupt_data.required_parameters == {"name": {"type": "string", "required": True}}
 
     def test_stream_and_stream_resume(self, respx_mock):
-        client = Client(auth=TokenAuth(token="ncz_token"), base_url=TEST_BASE_URL)
+        client = Client(auth=TokenAuth(token="sk-token"), base_url=TEST_BASE_URL)
         sse = (
             "id: 0\n"
             "event: Message\n"
@@ -104,7 +104,7 @@ class TestWorkflowsRuns:
 
     @pytest.mark.asyncio
     async def test_async_create(self, respx_mock):
-        client = AsyncClient(auth=AsyncTokenAuth(token="ncz_token"), base_url=TEST_BASE_URL)
+        client = AsyncClient(auth=AsyncTokenAuth(token="sk-token"), base_url=TEST_BASE_URL)
         respx_mock.post("/v1/workflows/run").mock(
             httpx.Response(200, json={"code": 0, "msg": "", "execute_id": "exec-9", "data": "{}"})
         )

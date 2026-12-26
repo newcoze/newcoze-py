@@ -87,7 +87,7 @@ class Requester(object):
         if headers is None:
             headers = {}
         headers["User-Agent"] = user_agent()
-        headers["X-Client-Client-User-Agent"] = newcoze_client_user_agent()
+        headers["X-Newcoze-Client-User-Agent"] = newcoze_client_user_agent()
         if self._auth:
             self._auth.authentication(headers)
 
@@ -127,7 +127,7 @@ class Requester(object):
         if headers is None:
             headers = {}
         headers["User-Agent"] = user_agent()
-        headers["X-Client-Client-User-Agent"] = newcoze_client_user_agent()
+        headers["X-Newcoze-Client-User-Agent"] = newcoze_client_user_agent()
 
         if self._auth:
             await self._auth.aauthentication(headers)
@@ -309,7 +309,7 @@ class Requester(object):
         resp_content_type = response.headers.get("content-type")
         if resp_content_type:
             resp_content_type = resp_content_type.lower()
-        logid = response.headers.get("x-tt-logid")
+        logid = response.headers.get("x-log-id")
         if stream and "event-stream" in resp_content_type:
             return IteratorHTTPResponse(response, response.iter_lines())
 
@@ -350,7 +350,7 @@ class Requester(object):
         resp_content_type = response.headers.get("content-type")
         if resp_content_type:
             resp_content_type = resp_content_type.lower()
-        logid = response.headers.get("x-tt-logid")
+        logid = response.headers.get("x-log-id")
         if stream and "event-stream" in resp_content_type:
             return AsyncIteratorHTTPResponse(response, response.aiter_lines())
 
@@ -383,13 +383,13 @@ class Requester(object):
         try:
             response.read()
             body = response.json()
-            logid = response.headers.get("x-tt-logid")
+            logid = response.headers.get("x-log-id")
             log_debug("request %s#%s responding, logid=%s, data=%s", method, url, logid, body)
         except Exception as e:  # noqa: E722
             raise NewcozeAPIError(
                 response.status_code,
                 response.text,
-                response.headers.get("x-tt-logid"),
+                response.headers.get("x-log-id"),
             ) from e
         return self._format_requests_code_msg(method, url, body, data_field)
 
@@ -399,13 +399,13 @@ class Requester(object):
         try:
             await response.aread()
             body = response.json()
-            logid = response.headers.get("x-tt-logid")
+            logid = response.headers.get("x-log-id")
             log_debug("request %s#%s responding, logid=%s, data=%s", method, url, logid, body)
         except Exception as e:  # noqa: E722
             raise NewcozeAPIError(
                 response.status_code,
                 response.text,
-                response.headers.get("x-tt-logid"),
+                response.headers.get("x-log-id"),
             ) from e
         return self._format_requests_code_msg(method, url, body, data_field)
 

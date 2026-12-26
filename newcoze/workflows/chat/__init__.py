@@ -157,7 +157,7 @@ class ClearChatContextResult(NewcozeModel):
 
 def _chat_error_to_api_error(event_data: str, raw_response: httpx.Response) -> NewcozeAPIError:
     """Turn a chat stream ``error`` event into a typed :class:`NewcozeAPIError`."""
-    logid = raw_response.headers.get("x-tt-logid")
+    logid = raw_response.headers.get("x-log-id")
     try:
         payload = json.loads(event_data)
     except (TypeError, ValueError):

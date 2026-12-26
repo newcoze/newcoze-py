@@ -3,7 +3,7 @@ How to use a space API key to init the Newcoze client.
 
 The SDK does not embed any endpoint, so you must set the OpenAPI base url explicitly:
     export NEWCOZE_API_BASE="https://your-newcoze-host"
-    export NEWCOZE_API_TOKEN="ncz_xxx"
+    export NEWCOZE_API_TOKEN="sk-xxx"
 """
 
 import os

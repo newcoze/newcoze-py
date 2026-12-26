@@ -54,9 +54,10 @@ class WorkflowInfo(NewcozeModel):
 class _PrivateListWorkflowData(NewcozeModel, NumberPagedResponse[WorkflowBasic]):
     items: List[WorkflowBasic]
     has_more: bool
+    total_count: Optional[int] = None
 
     def get_total(self) -> Optional[int]:
-        return None
+        return self.total_count
 
     def get_has_more(self) -> Optional[bool]:
         return self.has_more
