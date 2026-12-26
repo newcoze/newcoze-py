@@ -3,12 +3,11 @@ from .config import DEFAULT_CONNECTION_LIMITS, DEFAULT_TIMEOUT
 from .client import AsyncClient, Client
 from .datasets import (
     Dataset,
-    DatasetRef,
     DatasetVersion,
     ListDatasetVersionsData,
-    ResolvedDataset,
+    RetrievalSetting,
     RetrieveDatasetResult,
-    RetrievedChunk,
+    RetrievedRecord,
     SearchType,
 )
 from .exception import NewcozeAPIError, NewcozeError, NewcozeInvalidEventError
@@ -119,12 +118,11 @@ __all__ = [
     "ChatEventType",
     "ChatEvent",
     "ClearChatContextResult",
-    "DatasetRef",
     "DatasetVersion",
-    "ResolvedDataset",
     "ListDatasetVersionsData",
+    "RetrievalSetting",
     "SearchType",
     "Dataset",
-    "RetrievedChunk",
+    "RetrievedRecord",
     "RetrieveDatasetResult",
 ]

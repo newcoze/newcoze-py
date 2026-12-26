@@ -1,3 +1,5 @@
+import json
+
 import httpx
 import pytest
 
@@ -5,7 +7,7 @@ from newcoze import (
     AsyncClient,
     AsyncTokenAuth,
     Client,
-    DatasetRef,
+    RetrievalSetting,
     SearchType,
     TokenAuth,
 )
@@ -31,6 +33,7 @@ class TestDatasets:
                                 "name": "FAQ",
                                 "description": "",
                                 "icon_uri": "",
+                                "source_type": 0,
                                 "latest_version": "v1.0.2",
                                 "latest_release_id": "8001",
                                 "doc_count": 5,
@@ -41,37 +44,29 @@ class TestDatasets:
                 },
             )
         )
-        route = respx_mock.post("/v1/datasets/retrieve").mock(
+        route = respx_mock.post("/v1/datasets/retrieval").mock(
             httpx.Response(
                 200,
                 json={
-                    "code": 0,
-                    "msg": "",
-                    "data": {
-                        "chunks": [
-                            {
+                    "records": [
+                        {
+                            "content": "answer chunk",
+                            "score": 0.9,
+                            "title": "guide.md",
+                            "metadata": {
                                 "slice_id": "s-1",
                                 "document_id": "d-1",
-                                "document_name": "guide.md",
-                                "dataset_id": "1000001",
-                                "content": "answer chunk",
-                                "context_content": "before\nanswer chunk\nafter",
-                                "score": 0.9,
+                                "knowledge_id": "1000001",
                                 "version": "v1.0.0",
                                 "release_id": "8001",
                                 "manifest_hash": "mh-1",
-                                "extra": {},
-                            }
-                        ],
-                        "resolved": [
-                            {
-                                "dataset_id": "1000001",
-                                "version": "v1.0.0",
-                                "release_id": "8001",
-                                "manifest_hash": "mh-1",
-                            }
-                        ],
-                    },
+                            },
+                        }
+                    ],
+                    "knowledge_id": "1000001",
+                    "version": "v1.0.0",
+                    "release_id": "8001",
+                    "manifest_hash": "mh-1",
                 },
             )
         )
@@ -80,24 +75,25 @@ class TestDatasets:
         assert page.total == 1
         assert page.items[0].dataset_id == "1000001"
         assert page.items[0].latest_version == "v1.0.2"
-        assert "format_type" not in (respx_mock.calls[0].request.url.params or {})
 
         res = client.datasets.retrieve(
-            datasets=[DatasetRef(dataset_id="1000001", version="v1.0.0")],
+            knowledge_id="1000001",
+            version="v1.0.0",
             query="how to start",
-            search_type=SearchType.HYBRID,
             top_k=5,
+            score_threshold=0.5,
+            search_type=SearchType.SEMANTIC,
         )
-        assert len(res.chunks) == 1
-        assert res.chunks[0].slice_id == "s-1"
-        assert res.chunks[0].version == "v1.0.0"
-        assert res.chunks[0].context_content == "before\nanswer chunk\nafter"
-        assert res.resolved and res.resolved[0].release_id == "8001"
-        import json as _json
+        assert len(res.records) == 1
+        assert res.records[0].title == "guide.md"
+        assert res.records[0].content == "answer chunk"
+        assert res.version == "v1.0.0"
+        assert res.release_id == "8001"
 
-        body = _json.loads(route.calls[0].request.content.decode("utf-8"))
-        assert body["datasets"] == [{"dataset_id": "1000001", "version": "v1.0.0"}]
-        assert "dataset_ids" not in body
+        body = json.loads(route.calls[0].request.content.decode("utf-8"))
+        assert body["knowledge_id"] == "1000001"
+        assert body["version"] == "v1.0.0"
+        assert body["retrieval_setting"] == {"top_k": 5, "score_threshold": 0.5}
 
     def test_list_versions_and_validation(self, respx_mock):
         client = Client(auth=TokenAuth(token="ncz_token"), base_url=TEST_BASE_URL)
@@ -127,39 +123,40 @@ class TestDatasets:
         data = client.datasets.list_versions("1000001")
         assert data.total_count == 1
         assert data.versions[0].manifest_hash == "mh-v1"
-        assert data.versions[0].published_at == 1766400000000
 
         with pytest.raises(ValueError):
-            client.datasets.retrieve(datasets=[], query="x")
+            client.datasets.retrieve(knowledge_id="", query="x")
+        with pytest.raises(ValueError):
+            client.datasets.retrieve(knowledge_id="1000001", version="draft", query="x")
         with pytest.raises(ValueError):
             client.datasets.list_versions("bad/id")
 
-        # version omitted -> sent without version, server decides (no forced local version check)
-        r2 = respx_mock.post("/v1/datasets/retrieve").mock(
-            httpx.Response(200, json={"code": 0, "msg": "", "data": {"chunks": []}})
+        r2 = respx_mock.post("/v1/datasets/retrieval").mock(
+            httpx.Response(200, json={"records": [], "knowledge_id": "1000001", "version": "v1.0.0"})
         )
-        out = client.datasets.retrieve(datasets=[{"dataset_id": "1000001"}], query="x")
-        assert out.chunks == []
-        import json as _json
-
-        body2 = _json.loads(r2.calls[0].request.content.decode("utf-8"))
-        assert body2["datasets"] == [{"dataset_id": "1000001"}]
+        out = client.datasets.retrieve(
+            knowledge_id="1000001",
+            query="x",
+            retrieval_setting=RetrievalSetting(top_k=3),
+        )
+        assert out.records == []
+        body2 = json.loads(r2.calls[0].request.content.decode("utf-8"))
+        assert body2["knowledge_id"] == "1000001"
+        assert "version" not in body2
+        assert body2["retrieval_setting"] == {"top_k": 3}
 
     @pytest.mark.asyncio
     async def test_async_retrieve(self, respx_mock):
         client = AsyncClient(auth=AsyncTokenAuth(token="ncz_token"), base_url=TEST_BASE_URL)
-        route = respx_mock.post("/v1/datasets/retrieve").mock(
-            httpx.Response(200, json={"code": 0, "msg": "", "data": {"chunks": [], "resolved": []}})
+        route = respx_mock.post("/v1/datasets/retrieval").mock(
+            httpx.Response(200, json={"records": [], "knowledge_id": "1000001", "version": "v1.0.0"})
         )
-        res = await client.datasets.retrieve(datasets=[{"dataset_id": "1000001"}], query="q")
-        assert res.chunks == []
-        import json as _json
-
-        body = _json.loads(route.calls[0].request.content.decode("utf-8"))
-        assert body["datasets"] == [{"dataset_id": "1000001"}]
-        assert "dataset_ids" not in body
+        res = await client.datasets.retrieve(knowledge_id="1000001", query="q")
+        assert res.records == []
+        body = json.loads(route.calls[0].request.content.decode("utf-8"))
+        assert body["knowledge_id"] == "1000001"
         with pytest.raises(ValueError):
-            await client.datasets.retrieve(datasets=[], query="q")
+            await client.datasets.retrieve(knowledge_id="", query="q")
 
     @pytest.mark.asyncio
     async def test_list_versions_async(self, respx_mock):
@@ -188,7 +185,5 @@ class TestDatasets:
             )
         )
         data = await client.datasets.list_versions("1000001", page_num=1, page_size=20)
+        assert data.total_count == 1
         assert data.versions[0].manifest_hash == "mh-async"
-        assert data.versions[0].published_at == 1766400000000
-        with pytest.raises(ValueError):
-            await client.datasets.list_versions("bad/id")

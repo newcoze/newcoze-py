@@ -41,7 +41,7 @@ The asynchronous client is `newcoze.AsyncClient` with `newcoze.AsyncTokenAuth`.
 | `POST /v1/workflows/chat` | `client.workflows.chat.stream` |
 | `POST /v1/workflows/chat/clear` | `client.workflows.chat.clear` |
 | `GET /v1/datasets` | `client.datasets.list` |
-| `POST /v1/datasets/retrieve` | `client.datasets.retrieve` |
+| `POST /v1/datasets/retrieval` | `client.datasets.retrieve` |
 
 ## Error Handling
 

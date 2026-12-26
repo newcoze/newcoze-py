@@ -1,4 +1,4 @@
-from typing import Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional
 
 from pydantic import Field
 
@@ -18,22 +18,16 @@ class Dataset(NewcozeModel):
     name: str
     description: str = ""
     icon_uri: str = ""
+    source_type: int = 0
     latest_version: str = ""
     latest_release_id: str = ""
     doc_count: int = 0
     slice_count: int = 0
 
 
-class DatasetRef(NewcozeModel):
-    dataset_id: str
-    version: Optional[str] = None
-
-
-class ResolvedDataset(NewcozeModel):
-    dataset_id: str
-    version: str = ""
-    release_id: str = ""
-    manifest_hash: str = ""
+class RetrievalSetting(NewcozeModel):
+    top_k: Optional[int] = None
+    score_threshold: Optional[float] = None
 
 
 class DatasetVersion(NewcozeModel):
@@ -51,23 +45,19 @@ class ListDatasetVersionsData(NewcozeModel):
     total_count: int = 0
 
 
-class RetrievedChunk(NewcozeModel):
-    slice_id: str
-    document_id: str
-    document_name: str = ""
-    dataset_id: str
+class RetrievedRecord(NewcozeModel):
     content: str
-    context_content: str = ""
     score: float = 0.0
-    version: str = ""
-    release_id: str = ""
-    manifest_hash: str = ""
-    extra: Dict[str, str] = {}
+    title: str = ""
+    metadata: Dict[str, Any] = Field(default_factory=dict)
 
 
 class RetrieveDatasetResult(NewcozeModel):
-    chunks: List[RetrievedChunk] = []
-    resolved: Optional[List[ResolvedDataset]] = None
+    records: List[RetrievedRecord] = Field(default_factory=list)
+    knowledge_id: str = ""
+    version: str = ""
+    release_id: str = ""
+    manifest_hash: str = ""
 
 
 class _PrivateListDatasetsData(NewcozeModel, NumberPagedResponse[Dataset]):
@@ -82,6 +72,41 @@ class _PrivateListDatasetsData(NewcozeModel, NumberPagedResponse[Dataset]):
 
     def get_items(self) -> List[Dataset]:
         return self.dataset_list
+
+
+def _build_retrieval_body(
+    knowledge_id: str,
+    query: str,
+    version: Optional[str] = None,
+    top_k: Optional[int] = None,
+    score_threshold: Optional[float] = None,
+    retrieval_setting: Optional[RetrievalSetting] = None,
+    search_type: Optional[SearchType] = None,
+    enable_rerank: Optional[bool] = None,
+) -> Dict[str, Any]:
+    kid = str(knowledge_id or "").strip()
+    if not kid:
+        raise ValueError("knowledge_id is required")
+    q = str(query or "").strip()
+    if not q:
+        raise ValueError("query is required")
+    if version is not None and str(version).strip() == "draft":
+        raise ValueError("version 'draft' is not allowed in OpenAPI retrieval")
+    rs_dict: Optional[Dict[str, Any]] = None
+    if retrieval_setting is not None:
+        rs_dict = remove_none_values(retrieval_setting.model_dump(exclude_none=True))
+    elif top_k is not None or score_threshold is not None:
+        rs_dict = remove_none_values({"top_k": top_k, "score_threshold": score_threshold})
+    return remove_none_values(
+        {
+            "knowledge_id": kid,
+            "version": str(version).strip() if version is not None and str(version).strip() else None,
+            "query": q,
+            "retrieval_setting": rs_dict if rs_dict else None,
+            "search_type": search_type,
+            "enable_rerank": enable_rerank,
+        }
+    )
 
 
 class DatasetsClient(object):
@@ -127,35 +152,29 @@ class DatasetsClient(object):
     def retrieve(
         self,
         *,
-        datasets: List[Union[DatasetRef, dict]],
+        knowledge_id: str,
         query: str,
-        search_type: Optional[SearchType] = None,
+        version: Optional[str] = None,
         top_k: Optional[int] = None,
-        min_score: Optional[float] = None,
+        score_threshold: Optional[float] = None,
+        retrieval_setting: Optional[RetrievalSetting] = None,
+        search_type: Optional[SearchType] = None,
         enable_rerank: Optional[bool] = None,
         **kwargs,
     ) -> RetrieveDatasetResult:
-        """POST /v1/datasets/retrieve"""
-        if not datasets:
-            raise ValueError("datasets is required and dataset_ids is no longer supported")
-        normalized_datasets = [
-            d.model_dump(exclude_none=True)
-            if isinstance(d, DatasetRef)
-            else DatasetRef(**d).model_dump(exclude_none=True)
-            for d in datasets
-        ]
-        url = f"{self._base_url}/v1/datasets/retrieve"
-        headers: Optional[dict] = kwargs.get("headers")
-        body = remove_none_values(
-            {
-                "datasets": normalized_datasets,
-                "query": query,
-                "search_type": search_type,
-                "top_k": top_k,
-                "min_score": min_score,
-                "enable_rerank": enable_rerank,
-            }
+        """POST /v1/datasets/retrieval (Dify External Knowledge API + Version)"""
+        body = _build_retrieval_body(
+            knowledge_id=knowledge_id,
+            query=query,
+            version=version,
+            top_k=top_k,
+            score_threshold=score_threshold,
+            retrieval_setting=retrieval_setting,
+            search_type=search_type,
+            enable_rerank=enable_rerank,
         )
+        url = f"{self._base_url}/v1/datasets/retrieval"
+        headers: Optional[dict] = kwargs.get("headers")
         return self._requester.request("post", url, False, cast=RetrieveDatasetResult, headers=headers, body=body)
 
     def list_versions(
@@ -224,35 +243,29 @@ class AsyncDatasetsClient(object):
     async def retrieve(
         self,
         *,
-        datasets: List[Union[DatasetRef, dict]],
+        knowledge_id: str,
         query: str,
-        search_type: Optional[SearchType] = None,
+        version: Optional[str] = None,
         top_k: Optional[int] = None,
-        min_score: Optional[float] = None,
+        score_threshold: Optional[float] = None,
+        retrieval_setting: Optional[RetrievalSetting] = None,
+        search_type: Optional[SearchType] = None,
         enable_rerank: Optional[bool] = None,
         **kwargs,
     ) -> RetrieveDatasetResult:
-        """POST /v1/datasets/retrieve"""
-        if not datasets:
-            raise ValueError("datasets is required and dataset_ids is no longer supported")
-        normalized_datasets = [
-            d.model_dump(exclude_none=True)
-            if isinstance(d, DatasetRef)
-            else DatasetRef(**d).model_dump(exclude_none=True)
-            for d in datasets
-        ]
-        url = f"{self._base_url}/v1/datasets/retrieve"
-        headers: Optional[dict] = kwargs.get("headers")
-        body = remove_none_values(
-            {
-                "datasets": normalized_datasets,
-                "query": query,
-                "search_type": search_type,
-                "top_k": top_k,
-                "min_score": min_score,
-                "enable_rerank": enable_rerank,
-            }
+        """POST /v1/datasets/retrieval (Dify External Knowledge API + Version)"""
+        body = _build_retrieval_body(
+            knowledge_id=knowledge_id,
+            query=query,
+            version=version,
+            top_k=top_k,
+            score_threshold=score_threshold,
+            retrieval_setting=retrieval_setting,
+            search_type=search_type,
+            enable_rerank=enable_rerank,
         )
+        url = f"{self._base_url}/v1/datasets/retrieval"
+        headers: Optional[dict] = kwargs.get("headers")
         return await self._requester.arequest(
             "post", url, False, cast=RetrieveDatasetResult, headers=headers, body=body
         )
