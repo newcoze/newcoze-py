@@ -48,7 +48,6 @@ class WorkflowInfo(NewcozeModel):
     workflow_detail: WorkflowBasic
     input: Optional[WorkflowInputSchema] = None
     output: Optional[WorkflowOutputSchema] = None
-    chat_flow_role: Optional[Dict[str, Any]] = None
 
 
 class _PrivateListWorkflowData(NewcozeModel, NumberPagedResponse[WorkflowBasic]):
