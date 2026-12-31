@@ -26,7 +26,7 @@ def remove_url_trailing_slash(base_url: str) -> str:
 
 
 def remove_none_values(d: dict) -> dict:
-    return {k: v for k, v in d.items() if v is not None}
+    return {k: (v.value if isinstance(v, Enum) else v) for k, v in d.items() if v is not None}
 
 
 def dump_exclude_none(d: Any) -> Any:

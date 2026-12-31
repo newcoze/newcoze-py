@@ -1,4 +1,5 @@
 import json
+from functools import partial
 from typing import Any, AsyncIterator, Dict, List, Optional, Union
 
 import httpx
@@ -101,6 +102,7 @@ class ChatError(NewcozeModel):
     code: int = 0
     msg: str = ""
     debug_url: Optional[str] = None
+    logid: Optional[str] = None
 
 
 class Usage(NewcozeModel):
@@ -146,6 +148,7 @@ class ChatEvent(NewcozeModel):
     event: ChatEventType
     chat: Optional[Chat] = None
     message: Optional[Message] = None
+    error: Optional[ChatError] = None
     unknown: Optional[Dict] = None
 
 
@@ -161,23 +164,40 @@ def _chat_error_to_api_error(event_data: str, raw_response: httpx.Response) -> N
     try:
         payload = json.loads(event_data)
     except (TypeError, ValueError):
-        return NewcozeAPIError(None, event_data, logid)
+        return NewcozeAPIError(None, event_data, logid, raw_response=raw_response)
     if not isinstance(payload, dict):
-        return NewcozeAPIError(None, event_data, logid)
+        return NewcozeAPIError(None, event_data, logid, raw_response=raw_response)
+    detail = payload.get("detail")
+    logid = payload.get("logid") or (detail.get("logid") if isinstance(detail, dict) else None) or logid
     try:
         err = ChatError.model_validate(payload)
     except Exception:
-        return NewcozeAPIError(None, event_data, logid)
-    return NewcozeAPIError(err.code or None, err.msg, logid, err.debug_url)
+        return NewcozeAPIError(None, event_data, logid, payload.get("debug_url"), raw_response=raw_response)
+    return NewcozeAPIError(err.code or None, err.msg, err.logid or logid, err.debug_url, raw_response=raw_response)
 
 
-def _chat_stream_handler(data: Dict, raw_response: httpx.Response) -> Optional[ChatEvent]:
+def _chat_stream_handler(data: Dict, raw_response: httpx.Response, *, raise_on_error: bool = True) -> Optional[ChatEvent]:
     event = data["event"]
     event_data = data["data"]
     if event == ChatEventType.DONE:
         return None
-    elif event == ChatEventType.ERROR:
-        raise _chat_error_to_api_error(event_data, raw_response)
+    elif event == ChatEventType.ERROR or str(event).lower() == "error":
+        if raise_on_error:
+            raise _chat_error_to_api_error(event_data, raw_response)
+        try:
+            payload = json.loads(event_data)
+        except (TypeError, ValueError):
+            payload = None
+        if isinstance(payload, dict):
+            try:
+                err = ChatError.model_validate(payload)
+            except Exception:
+                err = ChatError(code=0, msg=event_data)
+            ev = ChatEvent(event=ChatEventType.ERROR, error=err, unknown=payload)
+        else:
+            ev = ChatEvent(event=ChatEventType.ERROR, error=ChatError(code=0, msg=event_data))
+        ev._raw_response = raw_response
+        return ev
     elif event in [
         ChatEventType.CONVERSATION_MESSAGE_DELTA,
         ChatEventType.CONVERSATION_MESSAGE_COMPLETED,
@@ -222,6 +242,7 @@ class WorkflowsChatClient(object):
         workflow_version: Optional[str] = None,
         execute_mode: Optional[str] = None,
         suggest_reply_info: Optional[SuggestReplyInfo] = None,
+        raise_on_error: bool = True,
         **kwargs,
     ) -> Stream[ChatEvent]:
         """POST /v1/workflows/chat"""
@@ -247,7 +268,7 @@ class WorkflowsChatClient(object):
             response._raw_response,
             response.data,
             fields=["event", "data"],
-            handler=_chat_stream_handler,
+            handler=partial(_chat_stream_handler, raise_on_error=raise_on_error),
         )
 
     def clear(
@@ -284,6 +305,7 @@ class AsyncWorkflowsChatClient(object):
         workflow_version: Optional[str] = None,
         execute_mode: Optional[str] = None,
         suggest_reply_info: Optional[SuggestReplyInfo] = None,
+        raise_on_error: bool = True,
         **kwargs,
     ) -> AsyncIterator[ChatEvent]:
         """POST /v1/workflows/chat"""
@@ -308,7 +330,7 @@ class AsyncWorkflowsChatClient(object):
         async for item in AsyncStream(
             resp.data,
             fields=["event", "data"],
-            handler=_chat_stream_handler,
+            handler=partial(_chat_stream_handler, raise_on_error=raise_on_error),
             raw_response=resp._raw_response,
         ):
             yield item

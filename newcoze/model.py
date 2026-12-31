@@ -80,6 +80,10 @@ class ListResponse(Generic[T]):
     def response(self) -> HTTPResponse:
         return HTTPResponse(self._raw_response)
 
+    @property
+    def logid(self) -> Optional[str]:
+        return self.response.logid
+
     def __len__(self) -> int:
         return len(self.data)
 
@@ -225,6 +229,10 @@ class NumberPaged(PagedBase[T]):
         return self._http_response  # type: ignore
 
     @property
+    def logid(self) -> Optional[str]:
+        return self.response.logid if self.response is not None else None
+
+    @property
     def items(self) -> List[T]:
         return self._items or cast(List[T], [])
 
@@ -303,6 +311,10 @@ class AsyncNumberPaged(AsyncPagedBase[T]):
         return HTTPResponse(self._raw_response)  # type: ignore
 
     @property
+    def logid(self) -> Optional[str]:
+        return self.response.logid
+
+    @property
     def items(self) -> List[T]:
         return self._items or cast(List[T], [])
 
@@ -372,6 +384,10 @@ class Stream(Generic[T]):
     def response(self) -> HTTPResponse:
         return HTTPResponse(self._raw_response)
 
+    @property
+    def logid(self) -> Optional[str]:
+        return self.response.logid
+
     def __iter__(self):
         while True:
             event_dict = self._extra_event()
@@ -439,6 +455,10 @@ class AsyncStream(Generic[T]):
     def response(self) -> HTTPResponse:
         return HTTPResponse(self._raw_response)
 
+    @property
+    def logid(self) -> Optional[str]:
+        return self.response.logid
+
     async def __aiter__(self) -> AsyncIterator[T]:
         async for item in self._iterator:
             yield item
@@ -505,6 +525,9 @@ class DynamicStrEnum(str, Enum):
         pseudo_member._is_dynamic = True
 
         return pseudo_member
+
+    def __str__(self) -> str:
+        return str(self.value)
 
     @property
     def is_dynamic(self) -> bool:

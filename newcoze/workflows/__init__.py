@@ -1,3 +1,4 @@
+from enum import Enum
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
 from newcoze.model import AsyncNumberPaged, NewcozeModel, DynamicStrEnum, HTTPRequest, NumberPaged, NumberPagedResponse
@@ -12,6 +13,9 @@ if TYPE_CHECKING:
 class WorkflowMode(DynamicStrEnum):
     WORKFLOW = "workflow"
     CHATFLOW = "chatflow"
+
+    def __str__(self) -> str:
+        return self.value
 
 
 class WorkflowBasic(NewcozeModel):
@@ -125,7 +129,7 @@ class WorkflowsClient(object):
                 url,
                 params=remove_none_values(
                     {
-                        "workflow_mode": workflow_mode,
+                        "workflow_mode": workflow_mode.value if isinstance(workflow_mode, Enum) else workflow_mode,
                         "page_num": i_page_num,
                         "page_size": i_page_size,
                     }
@@ -203,7 +207,7 @@ class AsyncWorkflowsClient(object):
                 url,
                 params=remove_none_values(
                     {
-                        "workflow_mode": workflow_mode,
+                        "workflow_mode": workflow_mode.value if isinstance(workflow_mode, Enum) else workflow_mode,
                         "page_num": i_page_num,
                         "page_size": i_page_size,
                     }

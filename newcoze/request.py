@@ -310,17 +310,20 @@ class Requester(object):
         if resp_content_type:
             resp_content_type = resp_content_type.lower()
         logid = response.headers.get("x-log-id")
-        if stream and "event-stream" in resp_content_type:
+        is_non_2xx = not (200 <= response.status_code < 300)
+        if not is_non_2xx and stream and "event-stream" in (resp_content_type or ""):
             return IteratorHTTPResponse(response, response.iter_lines())
 
-        code, msg, debug_url, data = self._parse_requests_code_msg(method, url, response, data_field)
+        code, msg, debug_url, data, body_logid = self._parse_requests_code_msg(method, url, response, data_field)
+        logid = logid or body_logid
 
-        if code is not None and code > 0:
-            log_warning("request %s#%s failed, logid=%s, code=%s, msg=%s", method, url, logid, code, msg)
-            raise NewcozeAPIError(code, msg, logid, debug_url)
-        elif code is None and msg != "":
-            log_warning("request %s#%s failed, logid=%s, msg=%s", method, url, logid, msg)
-            raise NewcozeAPIError(code, msg, logid, debug_url)
+        if is_non_2xx or (code is not None and code != 0) or (code is None and msg != ""):
+            err_code = code
+            if is_non_2xx and not err_code:
+                err_code = response.status_code
+            err_msg = msg if msg != "" else (response.text or f"http status code: {response.status_code}")
+            log_warning("request %s#%s failed, logid=%s, code=%s, msg=%s", method, url, logid, err_code, err_msg)
+            raise NewcozeAPIError(err_code, err_msg, logid, debug_url, raw_response=response)
         if isinstance(cast, List):
             item_cast = cast[0]
             return [item_cast.model_validate(item) for item in data]
@@ -351,17 +354,22 @@ class Requester(object):
         if resp_content_type:
             resp_content_type = resp_content_type.lower()
         logid = response.headers.get("x-log-id")
-        if stream and "event-stream" in resp_content_type:
+        is_non_2xx = not (200 <= response.status_code < 300)
+        if not is_non_2xx and stream and "event-stream" in (resp_content_type or ""):
             return AsyncIteratorHTTPResponse(response, response.aiter_lines())
 
-        code, msg, debug_url, data = await self._aparse_requests_code_msg(method, url, response, data_field)
+        code, msg, debug_url, data, body_logid = await self._aparse_requests_code_msg(
+            method, url, response, data_field
+        )
+        logid = logid or body_logid
 
-        if code is not None and code > 0:
-            log_warning("request %s#%s failed, logid=%s, code=%s, msg=%s", method, url, logid, code, msg)
-            raise NewcozeAPIError(code, msg, logid, debug_url)
-        elif code is None and msg != "":
-            log_warning("request %s#%s failed, logid=%s, msg=%s", method, url, logid, msg)
-            raise NewcozeAPIError(code, msg, logid, debug_url)
+        if is_non_2xx or (code is not None and code != 0) or (code is None and msg != ""):
+            err_code = code
+            if is_non_2xx and not err_code:
+                err_code = response.status_code
+            err_msg = msg if msg != "" else (response.text or f"http status code: {response.status_code}")
+            log_warning("request %s#%s failed, logid=%s, code=%s, msg=%s", method, url, logid, err_code, err_msg)
+            raise NewcozeAPIError(err_code, err_msg, logid, debug_url, raw_response=response)
         if isinstance(cast, List):
             item_cast = cast[0]
             return [item_cast.model_validate(item) for item in data]
@@ -377,37 +385,50 @@ class Requester(object):
                 res._raw_response = response  # type: ignore
             return res  # type: ignore
 
+    @staticmethod
+    def _detail_logid(body: Any) -> Optional[str]:
+        if not isinstance(body, dict):
+            return None
+        detail = body.get("detail")
+        if isinstance(detail, dict) and detail.get("logid"):
+            return detail["logid"]
+        return body.get("logid")
+
     def _parse_requests_code_msg(
         self, method: str, url: str, response: Response, data_field: str = "data"
-    ) -> Tuple[Optional[int], str, Optional[str], Any]:
+    ) -> Tuple[Optional[int], str, Optional[str], Any, Optional[str]]:
         try:
             response.read()
             body = response.json()
-            logid = response.headers.get("x-log-id")
+            logid = response.headers.get("x-log-id") or self._detail_logid(body)
             log_debug("request %s#%s responding, logid=%s, data=%s", method, url, logid, body)
         except Exception as e:  # noqa: E722
             raise NewcozeAPIError(
                 response.status_code,
-                response.text,
+                response.text or f"http status code: {response.status_code}",
                 response.headers.get("x-log-id"),
+                raw_response=response,
             ) from e
-        return self._format_requests_code_msg(method, url, body, data_field)
+        code, msg, debug_url, data = self._format_requests_code_msg(method, url, body, data_field)
+        return code, msg, debug_url, data, logid
 
     async def _aparse_requests_code_msg(
         self, method: str, url: str, response: Response, data_field: str = "data"
-    ) -> Tuple[Optional[int], str, Optional[str], Any]:
+    ) -> Tuple[Optional[int], str, Optional[str], Any, Optional[str]]:
         try:
             await response.aread()
             body = response.json()
-            logid = response.headers.get("x-log-id")
+            logid = response.headers.get("x-log-id") or self._detail_logid(body)
             log_debug("request %s#%s responding, logid=%s, data=%s", method, url, logid, body)
         except Exception as e:  # noqa: E722
             raise NewcozeAPIError(
                 response.status_code,
-                response.text,
+                response.text or f"http status code: {response.status_code}",
                 response.headers.get("x-log-id"),
+                raw_response=response,
             ) from e
-        return self._format_requests_code_msg(method, url, body, data_field)
+        code, msg, debug_url, data = self._format_requests_code_msg(method, url, body, data_field)
+        return code, msg, debug_url, data, logid
 
     def _format_requests_code_msg(
         self,

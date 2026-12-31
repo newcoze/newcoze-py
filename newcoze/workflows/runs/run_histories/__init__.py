@@ -13,6 +13,9 @@ class WorkflowExecuteStatus(str, Enum):
     FAIL = "Fail"
     INTERRUPTED = "Interrupted"
 
+    def __str__(self) -> str:
+        return self.value
+
 
 class WorkflowRunMode(IntEnum):
     SYNCHRONOUS = 0

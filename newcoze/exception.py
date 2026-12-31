@@ -1,4 +1,9 @@
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
+
+if TYPE_CHECKING:
+    import httpx
+
+    from newcoze.model import HTTPResponse
 
 
 class NewcozeError(Exception):
@@ -11,8 +16,16 @@ class NewcozeError(Exception):
 
 class NewcozeAPIError(NewcozeError):
     def __init__(
-        self, code: Optional[int] = None, msg: str = "", logid: Optional[str] = None, debug_url: Optional[str] = None
+        self,
+        code: Optional[int] = None,
+        msg: str = "",
+        logid: Optional[str] = None,
+        debug_url: Optional[str] = None,
+        raw_response: Optional["httpx.Response"] = None,
     ):
+        self._raw_response = raw_response
+        if not logid and raw_response is not None:
+            logid = raw_response.headers.get("x-log-id")
         self.code = code
         self.msg = msg
         self.logid = logid
@@ -27,6 +40,18 @@ class NewcozeAPIError(NewcozeError):
                 super().__init__(f"msg: {msg}, logid: {logid}, debug_url: {self.debug_url}")
             else:
                 super().__init__(f"msg: {msg}, logid: {logid}")
+
+    @property
+    def message(self) -> str:
+        return self.msg
+
+    @property
+    def response(self) -> Optional["HTTPResponse"]:
+        if self._raw_response is None:
+            return None
+        from newcoze.model import HTTPResponse
+
+        return HTTPResponse(self._raw_response)
 
 
 class NewcozeInvalidEventError(NewcozeError):

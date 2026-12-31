@@ -1,8 +1,11 @@
+import json
 from enum import Enum
+from functools import partial
 from typing import TYPE_CHECKING, Any, AsyncIterator, Dict, Optional
 
 import httpx
 
+from newcoze.exception import NewcozeAPIError
 from newcoze.model import AsyncIteratorHTTPResponse, AsyncStream, NewcozeModel, IteratorHTTPResponse, Stream
 from newcoze.request import Requester
 from newcoze.util import remove_none_values, remove_url_trailing_slash
@@ -37,6 +40,9 @@ class WorkflowEventType(str, Enum):
     INTERRUPT = "Interrupt"
     UNKNOWN = "unknown"
 
+    def __str__(self) -> str:
+        return self.value
+
 
 class WorkflowEventMessage(NewcozeModel):
     content: str = ""
@@ -58,6 +64,7 @@ class WorkflowEventError(NewcozeModel):
     error_code: int = 0
     error_message: str = ""
     debug_url: Optional[str] = None
+    logid: Optional[str] = None
 
 
 class WorkflowEvent(NewcozeModel):
@@ -69,32 +76,58 @@ class WorkflowEvent(NewcozeModel):
     unknown: Optional[Dict] = None
 
 
-def _workflow_stream_handler(data: Dict[str, str], raw_response: httpx.Response) -> Optional[WorkflowEvent]:
+def _workflow_event_logid(payload: Any, err: WorkflowEventError, raw_response: httpx.Response) -> Optional[str]:
+    logid = err.logid or raw_response.headers.get("x-log-id")
+    if not logid and isinstance(payload, dict):
+        logid = payload.get("logid")
+        if not logid and isinstance(payload.get("detail"), dict):
+            logid = payload["detail"].get("logid")
+    return logid
+
+
+def _workflow_stream_handler(
+    data: Dict[str, str], raw_response: httpx.Response, *, raise_on_error: bool = True
+) -> Optional[WorkflowEvent]:
     event_id = int(data["id"]) if data.get("id", "").isdigit() else 0
     event = data["event"]
     event_data = data["data"]
     if event == WorkflowEventType.DONE:
         return None
     elif event == WorkflowEventType.MESSAGE:
-        return WorkflowEvent(
+        ev = WorkflowEvent(
             id=event_id,
             event=WorkflowEventType.MESSAGE,
             message=WorkflowEventMessage.model_validate_json(event_data),
         )
-    elif event == WorkflowEventType.ERROR:
-        return WorkflowEvent(
-            id=event_id,
-            event=WorkflowEventType.ERROR,
-            error=WorkflowEventError.model_validate_json(event_data),
-        )
+    elif event == WorkflowEventType.ERROR or str(event).lower() == "error":
+        try:
+            err = WorkflowEventError.model_validate_json(event_data)
+        except Exception:
+            err = WorkflowEventError(error_code=0, error_message=event_data)
+        if raise_on_error:
+            logid = _workflow_event_logid(None, err, raw_response)
+            try:
+                logid = _workflow_event_logid(json.loads(event_data), err, raw_response)
+            except Exception:
+                pass
+            raise NewcozeAPIError(
+                err.error_code or None,
+                err.error_message or event_data,
+                logid,
+                err.debug_url,
+                raw_response=raw_response,
+            )
+        ev = WorkflowEvent(id=event_id, event=WorkflowEventType.ERROR, error=err)
     elif event == WorkflowEventType.INTERRUPT:
-        return WorkflowEvent(
+        ev = WorkflowEvent(
             id=event_id,
             event=WorkflowEventType.INTERRUPT,
             interrupt=WorkflowEventInterrupt.model_validate_json(event_data),
         )
     else:
-        return WorkflowEvent(id=event_id, event=WorkflowEventType.UNKNOWN, unknown=data)
+        ev = WorkflowEvent(id=event_id, event=WorkflowEventType.UNKNOWN, unknown=data)
+    ev._raw_response = raw_response
+    return ev
 
 
 class WorkflowsRunsClient(object):
@@ -139,6 +172,7 @@ class WorkflowsRunsClient(object):
         workflow_id: str,
         parameters: Optional[Dict[str, Any]] = None,
         workflow_version: Optional[str] = None,
+        raise_on_error: bool = True,
         **kwargs,
     ) -> Stream[WorkflowEvent]:
         """POST /v1/workflows/stream_run"""
@@ -158,7 +192,7 @@ class WorkflowsRunsClient(object):
             response._raw_response,
             response.data,
             fields=["id", "event", "data"],
-            handler=_workflow_stream_handler,
+            handler=partial(_workflow_stream_handler, raise_on_error=raise_on_error),
         )
 
     def resume(
@@ -188,6 +222,7 @@ class WorkflowsRunsClient(object):
         event_id: str,
         resume_data: str,
         interrupt_type: int,
+        raise_on_error: bool = True,
         **kwargs,
     ) -> Stream[WorkflowEvent]:
         """POST /v1/workflows/stream_resume (SSE)"""
@@ -206,7 +241,7 @@ class WorkflowsRunsClient(object):
             response._raw_response,
             response.data,
             fields=["id", "event", "data"],
-            handler=_workflow_stream_handler,
+            handler=partial(_workflow_stream_handler, raise_on_error=raise_on_error),
         )
 
 
@@ -254,6 +289,7 @@ class AsyncWorkflowsRunsClient(object):
         workflow_id: str,
         parameters: Optional[Dict[str, Any]] = None,
         workflow_version: Optional[str] = None,
+        raise_on_error: bool = True,
         **kwargs,
     ) -> AsyncIterator[WorkflowEvent]:
         """POST /v1/workflows/stream_run"""
@@ -272,7 +308,7 @@ class AsyncWorkflowsRunsClient(object):
         async for item in AsyncStream(
             resp.data,
             fields=["id", "event", "data"],
-            handler=_workflow_stream_handler,
+            handler=partial(_workflow_stream_handler, raise_on_error=raise_on_error),
             raw_response=resp._raw_response,
         ):
             yield item
@@ -304,6 +340,7 @@ class AsyncWorkflowsRunsClient(object):
         event_id: str,
         resume_data: str,
         interrupt_type: int,
+        raise_on_error: bool = True,
         **kwargs,
     ) -> AsyncIterator[WorkflowEvent]:
         """POST /v1/workflows/stream_resume (SSE)"""
@@ -321,7 +358,7 @@ class AsyncWorkflowsRunsClient(object):
         async for item in AsyncStream(
             resp.data,
             fields=["id", "event", "data"],
-            handler=_workflow_stream_handler,
+            handler=partial(_workflow_stream_handler, raise_on_error=raise_on_error),
             raw_response=resp._raw_response,
         ):
             yield item
