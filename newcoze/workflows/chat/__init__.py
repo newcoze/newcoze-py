@@ -1,11 +1,19 @@
 import json
 from functools import partial
-from typing import Any, AsyncIterator, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 import httpx
 
 from newcoze.exception import NewcozeAPIError
-from newcoze.model import AsyncIteratorHTTPResponse, AsyncStream, NewcozeModel, DynamicStrEnum, IteratorHTTPResponse, Stream
+from newcoze.model import (
+    AsyncIteratorHTTPResponse,
+    AsyncStream,
+    DynamicStrEnum,
+    IteratorHTTPResponse,
+    LazyAsyncStream,
+    NewcozeModel,
+    Stream,
+)
 from newcoze.request import Requester
 from newcoze.util import remove_none_values, remove_url_trailing_slash
 
@@ -158,22 +166,53 @@ class ClearChatContextResult(NewcozeModel):
     workflow_id: str = ""
 
 
-def _chat_error_to_api_error(event_data: str, raw_response: httpx.Response) -> NewcozeAPIError:
-    """Turn a chat stream ``error`` event into a typed :class:`NewcozeAPIError`."""
-    logid = raw_response.headers.get("x-log-id")
+def _parse_int_code(raw: Any) -> Optional[int]:
+    if isinstance(raw, bool):
+        return None
+    if isinstance(raw, int):
+        return raw
+    if isinstance(raw, str) and raw.strip():
+        try:
+            return int(raw.strip())
+        except ValueError:
+            return None
+    return None
+
+
+def _parse_chat_error_payload(
+    event_data: str, raw_response: httpx.Response
+) -> Tuple[Optional[int], str, Optional[str], Optional[str], Optional[Dict[str, Any]]]:
+    header_logid = raw_response.headers.get("x-log-id")
     try:
         payload = json.loads(event_data)
     except (TypeError, ValueError):
-        return NewcozeAPIError(None, event_data, logid, raw_response=raw_response)
+        return None, event_data, header_logid, None, None
     if not isinstance(payload, dict):
-        return NewcozeAPIError(None, event_data, logid, raw_response=raw_response)
+        return None, event_data, header_logid, None, None
     detail = payload.get("detail")
-    logid = payload.get("logid") or (detail.get("logid") if isinstance(detail, dict) else None) or logid
-    try:
-        err = ChatError.model_validate(payload)
-    except Exception:
-        return NewcozeAPIError(None, event_data, logid, payload.get("debug_url"), raw_response=raw_response)
-    return NewcozeAPIError(err.code or None, err.msg, err.logid or logid, err.debug_url, raw_response=raw_response)
+    logid = (
+        payload.get("logid")
+        or (detail.get("logid") if isinstance(detail, dict) else None)
+        or header_logid
+    )
+    raw_code = payload.get("code") if "code" in payload else payload.get("error_code")
+    code = _parse_int_code(raw_code)
+    raw_msg = payload.get("msg") or payload.get("error_message") or payload.get("message") or event_data
+    msg = str(raw_msg) if raw_msg else event_data
+    debug_url = payload.get("debug_url")
+    return code, msg, logid, debug_url, payload
+
+
+def _chat_error_to_api_error(event_data: str, raw_response: httpx.Response) -> NewcozeAPIError:
+    """Turn a chat stream ``error`` event into a typed :class:`NewcozeAPIError`."""
+    code, msg, logid, debug_url, _ = _parse_chat_error_payload(event_data, raw_response)
+    return NewcozeAPIError(
+        code if code is not None and code != 0 else None,
+        msg,
+        logid,
+        debug_url,
+        raw_response=raw_response,
+    )
 
 
 def _chat_stream_handler(data: Dict, raw_response: httpx.Response, *, raise_on_error: bool = True) -> Optional[ChatEvent]:
@@ -184,18 +223,14 @@ def _chat_stream_handler(data: Dict, raw_response: httpx.Response, *, raise_on_e
     elif event == ChatEventType.ERROR or str(event).lower() == "error":
         if raise_on_error:
             raise _chat_error_to_api_error(event_data, raw_response)
-        try:
-            payload = json.loads(event_data)
-        except (TypeError, ValueError):
-            payload = None
-        if isinstance(payload, dict):
-            try:
-                err = ChatError.model_validate(payload)
-            except Exception:
-                err = ChatError(code=0, msg=event_data)
-            ev = ChatEvent(event=ChatEventType.ERROR, error=err, unknown=payload)
-        else:
-            ev = ChatEvent(event=ChatEventType.ERROR, error=ChatError(code=0, msg=event_data))
+        code, msg, logid, debug_url, payload = _parse_chat_error_payload(event_data, raw_response)
+        err = ChatError(
+            code=code or 0,
+            msg=msg,
+            debug_url=debug_url,
+            logid=logid,
+        )
+        ev = ChatEvent(event=ChatEventType.ERROR, error=err, unknown=payload)
         ev._raw_response = raw_response
         return ev
     elif event in [
@@ -295,7 +330,7 @@ class AsyncWorkflowsChatClient(object):
         self._base_url = remove_url_trailing_slash(base_url)
         self._requester = requester
 
-    async def stream(
+    def stream(
         self,
         *,
         workflow_id: str,
@@ -307,7 +342,7 @@ class AsyncWorkflowsChatClient(object):
         suggest_reply_info: Optional[SuggestReplyInfo] = None,
         raise_on_error: bool = True,
         **kwargs,
-    ) -> AsyncIterator[ChatEvent]:
+    ) -> LazyAsyncStream[ChatEvent]:
         """POST /v1/workflows/chat"""
         url = f"{self._base_url}/v1/workflows/chat"
         headers: Optional[dict] = kwargs.get("headers")
@@ -324,16 +359,19 @@ class AsyncWorkflowsChatClient(object):
                 else None,
             }
         )
-        resp: AsyncIteratorHTTPResponse[str] = await self._requester.arequest(
-            "post", url, True, cast=None, headers=headers, body=body
-        )
-        async for item in AsyncStream(
-            resp.data,
-            fields=["event", "data"],
-            handler=partial(_chat_stream_handler, raise_on_error=raise_on_error),
-            raw_response=resp._raw_response,
-        ):
-            yield item
+
+        async def _open() -> AsyncStream[ChatEvent]:
+            resp: AsyncIteratorHTTPResponse[str] = await self._requester.arequest(
+                "post", url, True, cast=None, headers=headers, body=body
+            )
+            return AsyncStream(
+                resp.data,
+                fields=["event", "data"],
+                handler=partial(_chat_stream_handler, raise_on_error=raise_on_error),
+                raw_response=resp._raw_response,
+            )
+
+        return LazyAsyncStream(_open)
 
     async def clear(
         self,

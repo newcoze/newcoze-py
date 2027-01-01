@@ -434,12 +434,27 @@ class Requester(object):
         self,
         method: str,
         url: str,
-        body: Dict[str, Any],
+        body: Any,
         data_field: str = "data",
     ) -> Tuple[Optional[int], str, Optional[str], Any]:
+        if not isinstance(body, dict):
+            return None, "", None, body
         debug_url = body.get("debug_url")
-        if "code" in body and "msg" in body and int(body["code"]) > 0:
-            return int(body["code"]), body["msg"], debug_url, body.get(data_field)
+        raw_code = body.get("code")
+        parsed_code: Optional[int] = None
+        if isinstance(raw_code, bool):
+            parsed_code = None
+        elif isinstance(raw_code, int):
+            parsed_code = raw_code
+        elif isinstance(raw_code, str) and raw_code.strip():
+            try:
+                parsed_code = int(raw_code.strip())
+            except ValueError:
+                parsed_code = None
+        raw_msg = body.get("msg") or body.get("message") or ""
+        msg = str(raw_msg) if raw_msg else ""
+        if parsed_code is not None and parsed_code != 0:
+            return parsed_code, msg, debug_url, body.get(data_field)
         if data_field in body or "debug_url" in body:
             if "debug_url" in body or "execute_id" in body:
                 return (
@@ -455,6 +470,8 @@ class Requester(object):
                     },
                 )
             return 0, "", debug_url, body[data_field]
-        if data_field == "data.data":
+        if data_field == "data.data" and isinstance(body.get("data"), dict) and "data" in body["data"]:
             return 0, "", debug_url, body["data"]["data"]
+        if parsed_code is None and msg:
+            return None, msg, debug_url, body
         return 0, "", debug_url, body

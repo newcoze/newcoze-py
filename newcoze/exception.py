@@ -30,7 +30,7 @@ class NewcozeAPIError(NewcozeError):
         self.msg = msg
         self.logid = logid
         self.debug_url = debug_url
-        if code and code > 0:
+        if code is not None and code != 0:
             if self.debug_url:
                 super().__init__(f"code: {code}, msg: {msg}, logid: {logid}, debug_url: {self.debug_url}")
             else:

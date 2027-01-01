@@ -39,9 +39,9 @@ class HTTPResponse(object):
         self._raw_response = raw_response
 
     @property
-    def logid(self) -> str:
+    def logid(self) -> Optional[str]:
         if self._raw_response is None:
-            return ""
+            return None
         return self._raw_response.headers.get("x-log-id")
 
 
@@ -504,6 +504,40 @@ class AsyncStream(Generic[T]):
 
     def _make_data(self):
         return dict(map(lambda x: (x, ""), self._fields))
+
+
+class LazyAsyncStream(Generic[T]):
+    """Async-iterable stream wrapper that lazily opens an AsyncStream on first
+    iteration (or when awaited) while exposing `.response` and `.logid`."""
+
+    def __init__(self, opener: Callable[[], Coroutine[Any, Any, AsyncStream[T]]]):
+        self._opener = opener
+        self._stream: Optional[AsyncStream[T]] = None
+
+    async def _ensure_stream(self) -> AsyncStream[T]:
+        if self._stream is None:
+            self._stream = await self._opener()
+        return self._stream
+
+    @property
+    def response(self) -> Optional[HTTPResponse]:
+        return self._stream.response if self._stream is not None else None
+
+    @property
+    def logid(self) -> Optional[str]:
+        return self._stream.logid if self._stream is not None else None
+
+    async def __aiter__(self) -> AsyncIterator[T]:
+        stream = await self._ensure_stream()
+        async for item in stream:
+            yield item
+
+    async def __anext__(self) -> T:
+        stream = await self._ensure_stream()
+        return await stream.__anext__()
+
+    def __await__(self):
+        return self._ensure_stream().__await__()
 
 
 class DynamicStrEnum(str, Enum):

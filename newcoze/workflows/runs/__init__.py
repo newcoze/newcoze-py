@@ -1,12 +1,19 @@
 import json
 from enum import Enum
 from functools import partial
-from typing import TYPE_CHECKING, Any, AsyncIterator, Dict, Optional
+from typing import TYPE_CHECKING, Any, Dict, Optional, Tuple
 
 import httpx
 
 from newcoze.exception import NewcozeAPIError
-from newcoze.model import AsyncIteratorHTTPResponse, AsyncStream, NewcozeModel, IteratorHTTPResponse, Stream
+from newcoze.model import (
+    AsyncIteratorHTTPResponse,
+    AsyncStream,
+    IteratorHTTPResponse,
+    LazyAsyncStream,
+    NewcozeModel,
+    Stream,
+)
 from newcoze.request import Requester
 from newcoze.util import remove_none_values, remove_url_trailing_slash
 from newcoze.workflows.chat import Usage
@@ -76,13 +83,41 @@ class WorkflowEvent(NewcozeModel):
     unknown: Optional[Dict] = None
 
 
-def _workflow_event_logid(payload: Any, err: WorkflowEventError, raw_response: httpx.Response) -> Optional[str]:
-    logid = err.logid or raw_response.headers.get("x-log-id")
-    if not logid and isinstance(payload, dict):
-        logid = payload.get("logid")
-        if not logid and isinstance(payload.get("detail"), dict):
-            logid = payload["detail"].get("logid")
-    return logid
+def _parse_int_code(raw: Any) -> Optional[int]:
+    if isinstance(raw, bool):
+        return None
+    if isinstance(raw, int):
+        return raw
+    if isinstance(raw, str) and raw.strip():
+        try:
+            return int(raw.strip())
+        except ValueError:
+            return None
+    return None
+
+
+def _parse_workflow_error_payload(
+    event_data: str, raw_response: httpx.Response
+) -> Tuple[Optional[int], str, Optional[str], Optional[str]]:
+    header_logid = raw_response.headers.get("x-log-id")
+    try:
+        payload = json.loads(event_data)
+    except (TypeError, ValueError):
+        return None, event_data, header_logid, None
+    if not isinstance(payload, dict):
+        return None, event_data, header_logid, None
+    detail = payload.get("detail")
+    logid = (
+        payload.get("logid")
+        or (detail.get("logid") if isinstance(detail, dict) else None)
+        or header_logid
+    )
+    raw_code = payload.get("error_code") if "error_code" in payload else payload.get("code")
+    code = _parse_int_code(raw_code)
+    raw_msg = payload.get("error_message") or payload.get("msg") or payload.get("message") or event_data
+    msg = str(raw_msg) if raw_msg else event_data
+    debug_url = payload.get("debug_url")
+    return code, msg, logid, debug_url
 
 
 def _workflow_stream_handler(
@@ -100,23 +135,21 @@ def _workflow_stream_handler(
             message=WorkflowEventMessage.model_validate_json(event_data),
         )
     elif event == WorkflowEventType.ERROR or str(event).lower() == "error":
-        try:
-            err = WorkflowEventError.model_validate_json(event_data)
-        except Exception:
-            err = WorkflowEventError(error_code=0, error_message=event_data)
+        code, msg, logid, debug_url = _parse_workflow_error_payload(event_data, raw_response)
         if raise_on_error:
-            logid = _workflow_event_logid(None, err, raw_response)
-            try:
-                logid = _workflow_event_logid(json.loads(event_data), err, raw_response)
-            except Exception:
-                pass
             raise NewcozeAPIError(
-                err.error_code or None,
-                err.error_message or event_data,
+                code if code is not None and code != 0 else None,
+                msg,
                 logid,
-                err.debug_url,
+                debug_url,
                 raw_response=raw_response,
             )
+        err = WorkflowEventError(
+            error_code=code or 0,
+            error_message=msg,
+            debug_url=debug_url,
+            logid=logid,
+        )
         ev = WorkflowEvent(id=event_id, event=WorkflowEventType.ERROR, error=err)
     elif event == WorkflowEventType.INTERRUPT:
         ev = WorkflowEvent(
@@ -283,7 +316,7 @@ class AsyncWorkflowsRunsClient(object):
         )
         return await self._requester.arequest("post", url, False, cast=WorkflowRunResult, headers=headers, body=body)
 
-    async def stream(
+    def stream(
         self,
         *,
         workflow_id: str,
@@ -291,7 +324,7 @@ class AsyncWorkflowsRunsClient(object):
         workflow_version: Optional[str] = None,
         raise_on_error: bool = True,
         **kwargs,
-    ) -> AsyncIterator[WorkflowEvent]:
+    ) -> LazyAsyncStream[WorkflowEvent]:
         """POST /v1/workflows/stream_run"""
         url = f"{self._base_url}/v1/workflows/stream_run"
         headers: Optional[dict] = kwargs.get("headers")
@@ -302,16 +335,19 @@ class AsyncWorkflowsRunsClient(object):
                 "workflow_version": workflow_version,
             }
         )
-        resp: AsyncIteratorHTTPResponse[str] = await self._requester.arequest(
-            "post", url, True, cast=None, headers=headers, body=body
-        )
-        async for item in AsyncStream(
-            resp.data,
-            fields=["id", "event", "data"],
-            handler=partial(_workflow_stream_handler, raise_on_error=raise_on_error),
-            raw_response=resp._raw_response,
-        ):
-            yield item
+
+        async def _open() -> AsyncStream[WorkflowEvent]:
+            resp: AsyncIteratorHTTPResponse[str] = await self._requester.arequest(
+                "post", url, True, cast=None, headers=headers, body=body
+            )
+            return AsyncStream(
+                resp.data,
+                fields=["id", "event", "data"],
+                handler=partial(_workflow_stream_handler, raise_on_error=raise_on_error),
+                raw_response=resp._raw_response,
+            )
+
+        return LazyAsyncStream(_open)
 
     async def resume(
         self,
@@ -333,7 +369,7 @@ class AsyncWorkflowsRunsClient(object):
         }
         return await self._requester.arequest("post", url, False, cast=WorkflowRunResult, headers=headers, body=body)
 
-    async def stream_resume(
+    def stream_resume(
         self,
         *,
         workflow_id: str,
@@ -342,7 +378,7 @@ class AsyncWorkflowsRunsClient(object):
         interrupt_type: int,
         raise_on_error: bool = True,
         **kwargs,
-    ) -> AsyncIterator[WorkflowEvent]:
+    ) -> LazyAsyncStream[WorkflowEvent]:
         """POST /v1/workflows/stream_resume (SSE)"""
         url = f"{self._base_url}/v1/workflows/stream_resume"
         headers: Optional[dict] = kwargs.get("headers")
@@ -352,13 +388,16 @@ class AsyncWorkflowsRunsClient(object):
             "resume_data": resume_data,
             "interrupt_type": interrupt_type,
         }
-        resp: AsyncIteratorHTTPResponse[str] = await self._requester.arequest(
-            "post", url, True, cast=None, headers=headers, body=body
-        )
-        async for item in AsyncStream(
-            resp.data,
-            fields=["id", "event", "data"],
-            handler=partial(_workflow_stream_handler, raise_on_error=raise_on_error),
-            raw_response=resp._raw_response,
-        ):
-            yield item
+
+        async def _open() -> AsyncStream[WorkflowEvent]:
+            resp: AsyncIteratorHTTPResponse[str] = await self._requester.arequest(
+                "post", url, True, cast=None, headers=headers, body=body
+            )
+            return AsyncStream(
+                resp.data,
+                fields=["id", "event", "data"],
+                handler=partial(_workflow_stream_handler, raise_on_error=raise_on_error),
+                raw_response=resp._raw_response,
+            )
+
+        return LazyAsyncStream(_open)

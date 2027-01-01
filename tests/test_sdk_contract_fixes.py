@@ -219,3 +219,119 @@ def test_retrieval_non_2xx_biz_code(respx_mock):
     assert exc_info.value.code == 105000000
     assert exc_info.value.message == "top_k out of range"
     assert exc_info.value.logid == "rk-1"
+
+
+def test_format_requests_code_msg_edge_cases(respx_mock):
+    # Negative code with "message" (no "msg" key)
+    respx_mock.post("/v1/workflows/run").mock(
+        httpx.Response(200, json={"code": -1, "message": "negative boom"}, headers={"x-log-id": "neg-1"})
+    )
+    client = Client(auth=TokenAuth(token="sk-token"), base_url=TEST_BASE_URL)
+    with pytest.raises(NewcozeAPIError) as exc_info:
+        client.workflows.runs.create(workflow_id="wf-1")
+    assert exc_info.value.code == -1
+    assert exc_info.value.message == "negative boom"
+    assert "code: -1" in str(exc_info.value)
+
+    # Numeric string code without msg key
+    respx_mock.post("/v1/workflows/run").mock(
+        httpx.Response(200, json={"code": "4001"})
+    )
+    with pytest.raises(NewcozeAPIError) as exc_info2:
+        client.workflows.runs.create(workflow_id="wf-1")
+    assert exc_info2.value.code == 4001
+
+    # Non-numeric string code with msg does not raise ValueError
+    respx_mock.post("/v1/workflows/run").mock(
+        httpx.Response(500, json={"code": "ERR_INTERNAL", "message": "server exploded"})
+    )
+    with pytest.raises(NewcozeAPIError) as exc_info3:
+        client.workflows.runs.create(workflow_id="wf-1")
+    assert exc_info3.value.code == 500
+    assert exc_info3.value.message == "server exploded"
+
+    # Non-dict JSON body (e.g. list) on non-2xx raises NewcozeAPIError cleanly
+    respx_mock.post("/v1/workflows/run").mock(
+        httpx.Response(502, json=["bad", "gateway"])
+    )
+    with pytest.raises(NewcozeAPIError) as exc_info4:
+        client.workflows.runs.create(workflow_id="wf-1")
+    assert exc_info4.value.code == 502
+
+
+@pytest.mark.asyncio
+async def test_async_streams_expose_logid_and_response(respx_mock):
+    wf_ok_sse = 'id: 1\nevent: Message\ndata: {"content":"hi"}\n\nid: 2\nevent: Done\ndata: {}\n\n'
+    chat_ok_sse = 'event: conversation.message.delta\ndata: {"content":"yo"}\n\nevent: done\ndata: "[DONE]"\n\n'
+    respx_mock.post("/v1/workflows/stream_run").mock(
+        httpx.Response(200, content=wf_ok_sse, headers={"content-type": "text/event-stream", "x-log-id": "wf-async-log"})
+    )
+    respx_mock.post("/v1/workflows/stream_resume").mock(
+        httpx.Response(200, content=wf_ok_sse, headers={"content-type": "text/event-stream", "x-log-id": "resume-async-log"})
+    )
+    respx_mock.post("/v1/workflows/chat").mock(
+        httpx.Response(200, content=chat_ok_sse, headers={"content-type": "text/event-stream", "x-log-id": "chat-async-log"})
+    )
+
+    client = AsyncClient(auth=AsyncTokenAuth(token="sk-token"), base_url=TEST_BASE_URL)
+
+    # Works with direct async for AND exposes .logid / .response
+    wf_stream = client.workflows.runs.stream(workflow_id="wf-1")
+    wf_events = [e async for e in wf_stream]
+    assert len(wf_events) == 1
+    assert wf_stream.logid == "wf-async-log"
+    assert wf_stream.response is not None and wf_stream.response.logid == "wf-async-log"
+
+    # Also works when awaited eagerly before iteration
+    resume_stream = await client.workflows.runs.stream_resume(
+        workflow_id="wf-1", event_id="1/2", resume_data="ok", interrupt_type=2
+    )
+    assert resume_stream.logid == "resume-async-log"
+    resume_events = [e async for e in resume_stream]
+    assert len(resume_events) == 1
+
+    chat_stream = client.workflows.chat.stream(workflow_id="wf-1", message="hi")
+    chat_events = [e async for e in chat_stream]
+    assert len(chat_events) == 1
+    assert chat_stream.logid == "chat-async-log"
+    assert chat_stream.response is not None and chat_stream.response.logid == "chat-async-log"
+
+
+def test_unified_sse_error_fields_and_logid_precedence(respx_mock):
+    # Workflow stream error using code/message + detail.logid taking precedence over header x-log-id
+    wf_sse = (
+        "id: 1\n"
+        "event: Error\n"
+        'data: {"code":720702009,"message":"alt msg","detail":{"logid":"detail-lg"}}\n\n'
+    )
+    respx_mock.post("/v1/workflows/stream_run").mock(
+        httpx.Response(200, content=wf_sse, headers={"content-type": "text/event-stream", "x-log-id": "hdr-lg"})
+    )
+    client = Client(auth=TokenAuth(token="sk-token"), base_url=TEST_BASE_URL)
+    with pytest.raises(NewcozeAPIError) as exc_info:
+        list(client.workflows.runs.stream(workflow_id="wf-1"))
+    assert exc_info.value.code == 720702009
+    assert exc_info.value.message == "alt msg"
+    assert exc_info.value.logid == "detail-lg"
+
+    # Chat stream error using error_code/error_message + detail.logid
+    chat_sse = (
+        "event: error\n"
+        'data: {"error_code":305000002,"error_message":"chat node err","detail":{"logid":"chat-detail-lg"}}\n\n'
+    )
+    respx_mock.post("/v1/workflows/chat").mock(
+        httpx.Response(200, content=chat_sse, headers={"content-type": "text/event-stream", "x-log-id": "hdr-lg"})
+    )
+    with pytest.raises(NewcozeAPIError) as exc_info2:
+        list(client.workflows.chat.stream(workflow_id="wf-1", message="hi"))
+    assert exc_info2.value.code == 305000002
+    assert exc_info2.value.message == "chat node err"
+    assert exc_info2.value.logid == "chat-detail-lg"
+
+
+def test_http_response_logid_optional():
+    from newcoze.model import HTTPResponse
+
+    assert HTTPResponse(None).logid is None  # type: ignore
+    assert HTTPResponse(httpx.Response(200)).logid is None
+    assert HTTPResponse(httpx.Response(200, headers={"x-log-id": "abc"})).logid == "abc"
