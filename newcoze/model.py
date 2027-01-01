@@ -1,4 +1,5 @@
 import abc
+import asyncio
 import warnings
 from enum import Enum
 from typing import (
@@ -513,10 +514,15 @@ class LazyAsyncStream(Generic[T]):
     def __init__(self, opener: Callable[[], Coroutine[Any, Any, AsyncStream[T]]]):
         self._opener = opener
         self._stream: Optional[AsyncStream[T]] = None
+        self._lock: Optional[asyncio.Lock] = None
 
     async def _ensure_stream(self) -> AsyncStream[T]:
         if self._stream is None:
-            self._stream = await self._opener()
+            if self._lock is None:
+                self._lock = asyncio.Lock()
+            async with self._lock:
+                if self._stream is None:
+                    self._stream = await self._opener()
         return self._stream
 
     @property

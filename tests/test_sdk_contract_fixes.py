@@ -377,3 +377,94 @@ def test_http_response_logid_optional():
     assert HTTPResponse(None).logid is None  # type: ignore
     assert HTTPResponse(httpx.Response(200)).logid is None
     assert HTTPResponse(httpx.Response(200, headers={"x-log-id": "abc"})).logid == "abc"
+
+
+@pytest.mark.asyncio
+async def test_lazy_async_stream_concurrent_open_invokes_opener_once():
+    import asyncio
+    from newcoze.model import AsyncStream, LazyAsyncStream
+
+    open_count = 0
+
+    async def empty_lines():
+        if False:
+            yield ""
+
+    async def opener():
+        nonlocal open_count
+        open_count += 1
+        await asyncio.sleep(0.02)
+        return AsyncStream(
+            empty_lines(),
+            ["event", "data"],
+            lambda data, raw: None,
+            httpx.Response(200, headers={"x-log-id": "concurrent-log"}),
+        )
+
+    lazy = LazyAsyncStream(opener)
+    s1, s2, s3 = await asyncio.gather(lazy, lazy, lazy)
+    assert open_count == 1
+    assert s1 is s2 is s3
+    assert lazy.logid == "concurrent-log"
+
+
+def test_http_200_non_dict_and_null_body_raises_api_error(respx_mock):
+    client = Client(auth=TokenAuth(token="sk-token"), base_url=TEST_BASE_URL)
+
+    # HTTP 200 with JSON list on single-model cast raises NewcozeAPIError (not ValidationError)
+    respx_mock.post("/v1/workflows/run").mock(
+        httpx.Response(200, json=["unexpected", "list"], headers={"x-log-id": "list-200-lg"})
+    )
+    with pytest.raises(NewcozeAPIError) as exc_list:
+        client.workflows.runs.create(workflow_id="wf-1")
+    assert exc_list.value.code == 200
+    assert exc_list.value.logid == "list-200-lg"
+    assert "expected object" in exc_list.value.message
+
+    # HTTP 200 with JSON null on single-model cast raises NewcozeAPIError
+    respx_mock.post("/v1/workflows/run").mock(
+        httpx.Response(200, content=b"null", headers={"content-type": "application/json", "x-log-id": "null-200-lg"})
+    )
+    with pytest.raises(NewcozeAPIError) as exc_null:
+        client.workflows.runs.create(workflow_id="wf-1")
+    assert exc_null.value.code == 200
+    assert exc_null.value.logid == "null-200-lg"
+    assert "null" in exc_null.value.message
+
+    # HTTP 200 with envelope {"code": 0, "data": null} still succeeds for all-optional model
+    respx_mock.post("/v1/workflows/run").mock(
+        httpx.Response(200, json={"code": 0, "msg": "", "data": None})
+    )
+    res = client.workflows.runs.create(workflow_id="wf-1")
+    assert res is not None
+
+    # HTTP 200 with non-list data on ListResponse cast raises NewcozeAPIError
+    respx_mock.get("/v1/workflows/wf-1/run_histories/exec-1").mock(
+        httpx.Response(200, json={"code": 0, "msg": "", "data": {"unexpected": "dict"}}, headers={"x-log-id": "not-list-lg"})
+    )
+    with pytest.raises(NewcozeAPIError) as exc_not_list:
+        client.workflows.runs.run_histories.retrieve(workflow_id="wf-1", execute_id="exec-1")
+    assert exc_not_list.value.code == 200
+    assert exc_not_list.value.logid == "not-list-lg"
+    assert "expected list" in exc_not_list.value.message
+
+
+@pytest.mark.asyncio
+async def test_async_http_200_non_dict_and_null_body_raises_api_error(respx_mock):
+    client = AsyncClient(auth=AsyncTokenAuth(token="sk-token"), base_url=TEST_BASE_URL)
+
+    respx_mock.post("/v1/workflows/run").mock(
+        httpx.Response(200, json=["unexpected", "list"], headers={"x-log-id": "alist-200-lg"})
+    )
+    with pytest.raises(NewcozeAPIError) as exc_list:
+        await client.workflows.runs.create(workflow_id="wf-1")
+    assert exc_list.value.code == 200
+    assert exc_list.value.logid == "alist-200-lg"
+
+    respx_mock.post("/v1/workflows/run").mock(
+        httpx.Response(200, content=b"null", headers={"content-type": "application/json", "x-log-id": "anull-200-lg"})
+    )
+    with pytest.raises(NewcozeAPIError) as exc_null:
+        await client.workflows.runs.create(workflow_id="wf-1")
+    assert exc_null.value.code == 200
+    assert exc_null.value.logid == "anull-200-lg"

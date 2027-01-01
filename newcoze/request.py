@@ -325,16 +325,51 @@ class Requester(object):
             log_warning("request %s#%s failed, logid=%s, code=%s, msg=%s", method, url, logid, err_code, err_msg)
             raise NewcozeAPIError(err_code, err_msg, logid, debug_url, raw_response=response)
         if isinstance(cast, List):
+            if not isinstance(data, list):
+                raise NewcozeAPIError(
+                    response.status_code,
+                    f"unexpected response body: expected list, got {type(data).__name__}",
+                    logid,
+                    debug_url,
+                    raw_response=response,
+                )
             item_cast = cast[0]
             return [item_cast.model_validate(item) for item in data]
         elif hasattr(cast, "__origin__") and cast.__origin__ is ListResponse:  # type: ignore
+            if not isinstance(data, list):
+                raise NewcozeAPIError(
+                    response.status_code,
+                    f"unexpected response body: expected list, got {type(data).__name__}",
+                    logid,
+                    debug_url,
+                    raw_response=response,
+                )
             item_cast = get_args(cast)[0]
             return ListResponse(response, [item_cast.model_validate(item) for item in data])
         else:
             if cast is None:
                 return None
 
-            res = cast.model_validate(data) if data is not None else cast()  # type: ignore
+            if data is None:
+                if code is None:
+                    raise NewcozeAPIError(
+                        response.status_code,
+                        "unexpected response body: null",
+                        logid,
+                        debug_url,
+                        raw_response=response,
+                    )
+                res = cast()  # type: ignore
+            elif not isinstance(data, dict):
+                raise NewcozeAPIError(
+                    response.status_code,
+                    f"unexpected response body: expected object, got {type(data).__name__}",
+                    logid,
+                    debug_url,
+                    raw_response=response,
+                )
+            else:
+                res = cast.model_validate(data)  # type: ignore
             if hasattr(res, "_raw_response"):
                 res._raw_response = response  # type: ignore
             return res  # type: ignore
@@ -371,16 +406,51 @@ class Requester(object):
             log_warning("request %s#%s failed, logid=%s, code=%s, msg=%s", method, url, logid, err_code, err_msg)
             raise NewcozeAPIError(err_code, err_msg, logid, debug_url, raw_response=response)
         if isinstance(cast, List):
+            if not isinstance(data, list):
+                raise NewcozeAPIError(
+                    response.status_code,
+                    f"unexpected response body: expected list, got {type(data).__name__}",
+                    logid,
+                    debug_url,
+                    raw_response=response,
+                )
             item_cast = cast[0]
             return [item_cast.model_validate(item) for item in data]
         elif hasattr(cast, "__origin__") and cast.__origin__ is ListResponse:  # type: ignore
+            if not isinstance(data, list):
+                raise NewcozeAPIError(
+                    response.status_code,
+                    f"unexpected response body: expected list, got {type(data).__name__}",
+                    logid,
+                    debug_url,
+                    raw_response=response,
+                )
             item_cast = get_args(cast)[0]
             return ListResponse(response, [item_cast.model_validate(item) for item in data])
         else:
             if cast is None:
                 return None
 
-            res = cast.model_validate(data) if data is not None else cast()  # type: ignore
+            if data is None:
+                if code is None:
+                    raise NewcozeAPIError(
+                        response.status_code,
+                        "unexpected response body: null",
+                        logid,
+                        debug_url,
+                        raw_response=response,
+                    )
+                res = cast()  # type: ignore
+            elif not isinstance(data, dict):
+                raise NewcozeAPIError(
+                    response.status_code,
+                    f"unexpected response body: expected object, got {type(data).__name__}",
+                    logid,
+                    debug_url,
+                    raw_response=response,
+                )
+            else:
+                res = cast.model_validate(data)  # type: ignore
             if hasattr(res, "_raw_response"):
                 res._raw_response = response  # type: ignore
             return res  # type: ignore
