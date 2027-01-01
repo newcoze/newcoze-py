@@ -520,8 +520,14 @@ class AsyncStream(Generic[T]):
 
 
 class LazyAsyncStream(Generic[T]):
-    """Async-iterable stream wrapper that lazily opens an AsyncStream on first
-    iteration (or when awaited) while exposing `.response` and `.logid`."""
+    """Single-consumer async-iterable stream wrapper that lazily opens an
+    AsyncStream on first iteration (or when awaited) while exposing `.response`
+    and `.logid`.
+
+    Note: Concurrent iteration by multiple consumers on the same instance is
+    not supported. If opening the underlying stream fails (e.g. HTTP 502), the
+    failure is cached so subsequent awaits/iterations re-raise without
+    re-sending non-idempotent POST requests."""
 
     def __init__(self, opener: Callable[[], Coroutine[Any, Any, AsyncStream[T]]]):
         self._opener = opener
@@ -531,13 +537,13 @@ class LazyAsyncStream(Generic[T]):
 
     async def _ensure_stream(self) -> AsyncStream[T]:
         if self._open_error is not None:
-            raise self._open_error
+            raise self._open_error.with_traceback(None)
         if self._stream is None:
             if self._lock is None:
                 self._lock = asyncio.Lock()
             async with self._lock:
                 if self._open_error is not None:
-                    raise self._open_error
+                    raise self._open_error.with_traceback(None)
                 if self._stream is None:
                     try:
                         self._stream = await self._opener()
