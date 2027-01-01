@@ -453,6 +453,8 @@ class Requester(object):
                 parsed_code = None
         raw_msg = body.get("msg") or body.get("message") or ""
         msg = str(raw_msg) if raw_msg else ""
+        if "code" in body and raw_code is not None and parsed_code is None:
+            return None, msg or f"invalid response code: {raw_code!r}", debug_url, body.get(data_field)
         if parsed_code is not None and parsed_code != 0:
             return parsed_code, msg, debug_url, body.get(data_field)
         if data_field in body or "debug_url" in body:

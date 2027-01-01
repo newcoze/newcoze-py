@@ -191,9 +191,9 @@ def _parse_chat_error_payload(
         return None, event_data, header_logid, None, None
     detail = payload.get("detail")
     logid = (
-        payload.get("logid")
+        header_logid
+        or payload.get("logid")
         or (detail.get("logid") if isinstance(detail, dict) else None)
-        or header_logid
     )
     raw_code = payload.get("code") if "code" in payload else payload.get("error_code")
     code = _parse_int_code(raw_code)

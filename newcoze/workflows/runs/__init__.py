@@ -108,9 +108,9 @@ def _parse_workflow_error_payload(
         return None, event_data, header_logid, None
     detail = payload.get("detail")
     logid = (
-        payload.get("logid")
+        header_logid
+        or payload.get("logid")
         or (detail.get("logid") if isinstance(detail, dict) else None)
-        or header_logid
     )
     raw_code = payload.get("error_code") if "error_code" in payload else payload.get("code")
     code = _parse_int_code(raw_code)

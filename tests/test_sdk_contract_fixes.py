@@ -71,7 +71,7 @@ def test_stream_run_error_event_default_raises(respx_mock):
     assert err.code == 305000002
     assert err.msg == "node boom"
     assert err.message == "node boom"
-    assert err.logid == "evt-log-1"
+    assert err.logid == "hdr-lg"
     assert err.debug_url and "workflow_id=11" in err.debug_url
 
 
@@ -116,7 +116,7 @@ async def test_async_stream_error_event(respx_mock):
             pass
     assert exc_info.value.code == 305000002
     assert exc_info.value.message == "node boom"
-    assert exc_info.value.logid == "evt-log-1"
+    assert exc_info.value.logid == "hdr-lg"
 
     events = [e async for e in client.workflows.runs.stream(workflow_id="wf-1", raise_on_error=False)]
     assert len(events) == 1 and events[0].error.error_code == 305000002
@@ -124,11 +124,12 @@ async def test_async_stream_error_event(respx_mock):
     respx_mock.post("/v1/workflows/stream_resume").mock(
         httpx.Response(200, content=WORKFLOW_ERR_SSE, headers={"content-type": "text/event-stream"})
     )
-    with pytest.raises(NewcozeAPIError):
+    with pytest.raises(NewcozeAPIError) as resume_exc:
         async for _ in client.workflows.runs.stream_resume(
             workflow_id="wf-1", event_id="1/2", resume_data="ok", interrupt_type=2
         ):
             pass
+    assert resume_exc.value.logid == "evt-log-1"
 
 
 def test_chat_stream_raise_on_error_switch(respx_mock):
@@ -258,6 +259,31 @@ def test_format_requests_code_msg_edge_cases(respx_mock):
         client.workflows.runs.create(workflow_id="wf-1")
     assert exc_info4.value.code == 502
 
+    # Non-numeric "code" on HTTP 200 must NOT be silently swallowed as success
+    respx_mock.post("/v1/workflows/run").mock(
+        httpx.Response(200, json={"code": "abc", "data": {}})
+    )
+    with pytest.raises(NewcozeAPIError) as exc_info5:
+        client.workflows.runs.create(workflow_id="wf-1")
+    assert exc_info5.value.code is None
+    assert "invalid response code" in exc_info5.value.message
+
+    respx_mock.post("/v1/workflows/run").mock(
+        httpx.Response(200, json={"code": "", "msg": ""})
+    )
+    with pytest.raises(NewcozeAPIError) as exc_info6:
+        client.workflows.runs.create(workflow_id="wf-1")
+    assert exc_info6.value.code is None
+    assert "invalid response code" in exc_info6.value.message
+
+    respx_mock.post("/v1/workflows/run").mock(
+        httpx.Response(200, json={"code": True, "data": {}})
+    )
+    with pytest.raises(NewcozeAPIError) as exc_info7:
+        client.workflows.runs.create(workflow_id="wf-1")
+    assert exc_info7.value.code is None
+    assert "invalid response code" in exc_info7.value.message
+
 
 @pytest.mark.asyncio
 async def test_async_streams_expose_logid_and_response(respx_mock):
@@ -298,7 +324,7 @@ async def test_async_streams_expose_logid_and_response(respx_mock):
 
 
 def test_unified_sse_error_fields_and_logid_precedence(respx_mock):
-    # Workflow stream error using code/message + detail.logid taking precedence over header x-log-id
+    # Workflow stream error: X-Log-ID header takes precedence over body detail.logid / logid
     wf_sse = (
         "id: 1\n"
         "event: Error\n"
@@ -312,9 +338,17 @@ def test_unified_sse_error_fields_and_logid_precedence(respx_mock):
         list(client.workflows.runs.stream(workflow_id="wf-1"))
     assert exc_info.value.code == 720702009
     assert exc_info.value.message == "alt msg"
-    assert exc_info.value.logid == "detail-lg"
+    assert exc_info.value.logid == "hdr-lg"
 
-    # Chat stream error using error_code/error_message + detail.logid
+    # Workflow stream error fallback to body detail.logid when X-Log-ID header is absent
+    respx_mock.post("/v1/workflows/stream_run").mock(
+        httpx.Response(200, content=wf_sse, headers={"content-type": "text/event-stream"})
+    )
+    with pytest.raises(NewcozeAPIError) as exc_info_fallback:
+        list(client.workflows.runs.stream(workflow_id="wf-1"))
+    assert exc_info_fallback.value.logid == "detail-lg"
+
+    # Chat stream error: X-Log-ID header takes precedence over body detail.logid
     chat_sse = (
         "event: error\n"
         'data: {"error_code":305000002,"error_message":"chat node err","detail":{"logid":"chat-detail-lg"}}\n\n'
@@ -326,7 +360,15 @@ def test_unified_sse_error_fields_and_logid_precedence(respx_mock):
         list(client.workflows.chat.stream(workflow_id="wf-1", message="hi"))
     assert exc_info2.value.code == 305000002
     assert exc_info2.value.message == "chat node err"
-    assert exc_info2.value.logid == "chat-detail-lg"
+    assert exc_info2.value.logid == "hdr-lg"
+
+    # Chat stream error fallback to body detail.logid when X-Log-ID header is absent
+    respx_mock.post("/v1/workflows/chat").mock(
+        httpx.Response(200, content=chat_sse, headers={"content-type": "text/event-stream"})
+    )
+    with pytest.raises(NewcozeAPIError) as exc_info2_fallback:
+        list(client.workflows.chat.stream(workflow_id="wf-1", message="hi"))
+    assert exc_info2_fallback.value.logid == "chat-detail-lg"
 
 
 def test_http_response_logid_optional():
