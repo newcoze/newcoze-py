@@ -57,6 +57,18 @@ class NewcozeModel(BaseModel):
     def response(self) -> HTTPResponse:
         return HTTPResponse(self._raw_response)  # type: ignore
 
+    if TYPE_CHECKING:
+
+        @property
+        def logid(self) -> Optional[str]: ...
+
+    else:
+
+        def __getattr__(self, name: str) -> Any:
+            if name == "logid":
+                return self.response.logid
+            return super().__getattr__(name)
+
 
 class IteratorHTTPResponse(HTTPResponse, Generic[T]):
     def __init__(self, raw_response: httpx.Response, data: Iterator[T]):
@@ -515,14 +527,23 @@ class LazyAsyncStream(Generic[T]):
         self._opener = opener
         self._stream: Optional[AsyncStream[T]] = None
         self._lock: Optional[asyncio.Lock] = None
+        self._open_error: Optional[BaseException] = None
 
     async def _ensure_stream(self) -> AsyncStream[T]:
+        if self._open_error is not None:
+            raise self._open_error
         if self._stream is None:
             if self._lock is None:
                 self._lock = asyncio.Lock()
             async with self._lock:
+                if self._open_error is not None:
+                    raise self._open_error
                 if self._stream is None:
-                    self._stream = await self._opener()
+                    try:
+                        self._stream = await self._opener()
+                    except BaseException as exc:
+                        self._open_error = exc
+                        raise
         return self._stream
 
     @property

@@ -14,7 +14,7 @@ from typing import (
 
 import httpx
 from httpx import Response
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from typing_extensions import Literal
 
 from newcoze.config import DEFAULT_CONNECTION_LIMITS, DEFAULT_TIMEOUT
@@ -334,7 +334,16 @@ class Requester(object):
                     raw_response=response,
                 )
             item_cast = cast[0]
-            return [item_cast.model_validate(item) for item in data]
+            try:
+                return [item_cast.model_validate(item) for item in data]
+            except ValidationError as e:
+                raise NewcozeAPIError(
+                    response.status_code,
+                    f"invalid response payload: {e}",
+                    logid,
+                    debug_url,
+                    raw_response=response,
+                ) from e
         elif hasattr(cast, "__origin__") and cast.__origin__ is ListResponse:  # type: ignore
             if not isinstance(data, list):
                 raise NewcozeAPIError(
@@ -345,7 +354,17 @@ class Requester(object):
                     raw_response=response,
                 )
             item_cast = get_args(cast)[0]
-            return ListResponse(response, [item_cast.model_validate(item) for item in data])
+            try:
+                items = [item_cast.model_validate(item) for item in data]
+            except ValidationError as e:
+                raise NewcozeAPIError(
+                    response.status_code,
+                    f"invalid response payload: {e}",
+                    logid,
+                    debug_url,
+                    raw_response=response,
+                ) from e
+            return ListResponse(response, items)
         else:
             if cast is None:
                 return None
@@ -359,7 +378,16 @@ class Requester(object):
                         debug_url,
                         raw_response=response,
                     )
-                res = cast()  # type: ignore
+                try:
+                    res = cast()  # type: ignore
+                except ValidationError as e:
+                    raise NewcozeAPIError(
+                        response.status_code,
+                        f"invalid response payload: {e}",
+                        logid,
+                        debug_url,
+                        raw_response=response,
+                    ) from e
             elif not isinstance(data, dict):
                 raise NewcozeAPIError(
                     response.status_code,
@@ -369,7 +397,16 @@ class Requester(object):
                     raw_response=response,
                 )
             else:
-                res = cast.model_validate(data)  # type: ignore
+                try:
+                    res = cast.model_validate(data)  # type: ignore
+                except ValidationError as e:
+                    raise NewcozeAPIError(
+                        response.status_code,
+                        f"invalid response payload: {e}",
+                        logid,
+                        debug_url,
+                        raw_response=response,
+                    ) from e
             if hasattr(res, "_raw_response"):
                 res._raw_response = response  # type: ignore
             return res  # type: ignore
@@ -415,7 +452,16 @@ class Requester(object):
                     raw_response=response,
                 )
             item_cast = cast[0]
-            return [item_cast.model_validate(item) for item in data]
+            try:
+                return [item_cast.model_validate(item) for item in data]
+            except ValidationError as e:
+                raise NewcozeAPIError(
+                    response.status_code,
+                    f"invalid response payload: {e}",
+                    logid,
+                    debug_url,
+                    raw_response=response,
+                ) from e
         elif hasattr(cast, "__origin__") and cast.__origin__ is ListResponse:  # type: ignore
             if not isinstance(data, list):
                 raise NewcozeAPIError(
@@ -426,7 +472,17 @@ class Requester(object):
                     raw_response=response,
                 )
             item_cast = get_args(cast)[0]
-            return ListResponse(response, [item_cast.model_validate(item) for item in data])
+            try:
+                items = [item_cast.model_validate(item) for item in data]
+            except ValidationError as e:
+                raise NewcozeAPIError(
+                    response.status_code,
+                    f"invalid response payload: {e}",
+                    logid,
+                    debug_url,
+                    raw_response=response,
+                ) from e
+            return ListResponse(response, items)
         else:
             if cast is None:
                 return None
@@ -440,7 +496,16 @@ class Requester(object):
                         debug_url,
                         raw_response=response,
                     )
-                res = cast()  # type: ignore
+                try:
+                    res = cast()  # type: ignore
+                except ValidationError as e:
+                    raise NewcozeAPIError(
+                        response.status_code,
+                        f"invalid response payload: {e}",
+                        logid,
+                        debug_url,
+                        raw_response=response,
+                    ) from e
             elif not isinstance(data, dict):
                 raise NewcozeAPIError(
                     response.status_code,
@@ -450,7 +515,16 @@ class Requester(object):
                     raw_response=response,
                 )
             else:
-                res = cast.model_validate(data)  # type: ignore
+                try:
+                    res = cast.model_validate(data)  # type: ignore
+                except ValidationError as e:
+                    raise NewcozeAPIError(
+                        response.status_code,
+                        f"invalid response payload: {e}",
+                        logid,
+                        debug_url,
+                        raw_response=response,
+                    ) from e
             if hasattr(res, "_raw_response"):
                 res._raw_response = response  # type: ignore
             return res  # type: ignore
@@ -462,7 +536,7 @@ class Requester(object):
         detail = body.get("detail")
         if isinstance(detail, dict) and detail.get("logid"):
             return detail["logid"]
-        return body.get("logid")
+        return body.get("logid") or None
 
     def _parse_requests_code_msg(
         self, method: str, url: str, response: Response, data_field: str = "data"

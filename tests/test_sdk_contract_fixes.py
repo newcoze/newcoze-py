@@ -468,3 +468,128 @@ async def test_async_http_200_non_dict_and_null_body_raises_api_error(respx_mock
         await client.workflows.runs.create(workflow_id="wf-1")
     assert exc_null.value.code == 200
     assert exc_null.value.logid == "anull-200-lg"
+
+
+def test_model_validate_validation_error_wrapped_as_api_error(respx_mock):
+    from pydantic import ValidationError
+    from newcoze.model import ListResponse, NewcozeModel
+    from newcoze.request import Requester
+
+    class StrictItem(NewcozeModel):
+        required_id: str
+
+    requester = Requester(auth=TokenAuth(token="sk-token"))
+
+    # Single model missing required field
+    respx_mock.get(f"{TEST_BASE_URL}/v1/strict/item").mock(
+        httpx.Response(200, json={"code": 0, "msg": "", "data": {}}, headers={"x-log-id": "val-err-1"})
+    )
+    with pytest.raises(NewcozeAPIError) as exc_single:
+        requester.request("get", f"{TEST_BASE_URL}/v1/strict/item", False, cast=StrictItem)
+    assert exc_single.value.code == 200
+    assert exc_single.value.logid == "val-err-1"
+    assert "invalid response payload" in exc_single.value.message
+    assert isinstance(exc_single.value.__cause__, ValidationError)
+
+    # List[Model] item missing required field
+    respx_mock.get(f"{TEST_BASE_URL}/v1/strict/list").mock(
+        httpx.Response(200, json={"code": 0, "msg": "", "data": [{}]}, headers={"x-log-id": "val-err-2"})
+    )
+    with pytest.raises(NewcozeAPIError) as exc_list:
+        requester.request("get", f"{TEST_BASE_URL}/v1/strict/list", False, cast=[StrictItem])
+    assert exc_list.value.code == 200
+    assert exc_list.value.logid == "val-err-2"
+    assert "invalid response payload" in exc_list.value.message
+    assert isinstance(exc_list.value.__cause__, ValidationError)
+
+    # ListResponse[Model] item missing required field
+    respx_mock.get(f"{TEST_BASE_URL}/v1/strict/list_resp").mock(
+        httpx.Response(200, json={"code": 0, "msg": "", "data": [{}]}, headers={"x-log-id": "val-err-3"})
+    )
+    with pytest.raises(NewcozeAPIError) as exc_list_resp:
+        requester.request("get", f"{TEST_BASE_URL}/v1/strict/list_resp", False, cast=ListResponse[StrictItem])
+    assert exc_list_resp.value.code == 200
+    assert exc_list_resp.value.logid == "val-err-3"
+    assert "invalid response payload" in exc_list_resp.value.message
+    assert isinstance(exc_list_resp.value.__cause__, ValidationError)
+
+
+@pytest.mark.asyncio
+async def test_async_model_validate_validation_error_wrapped_as_api_error(respx_mock):
+    from pydantic import ValidationError
+    from newcoze.model import ListResponse, NewcozeModel
+    from newcoze.request import Requester
+
+    class StrictItem(NewcozeModel):
+        required_id: str
+
+    requester = Requester(auth=AsyncTokenAuth(token="sk-token"))
+
+    respx_mock.get(f"{TEST_BASE_URL}/v1/strict/item").mock(
+        httpx.Response(200, json={"code": 0, "msg": "", "data": {}}, headers={"x-log-id": "aval-err-1"})
+    )
+    with pytest.raises(NewcozeAPIError) as exc_single:
+        await requester.arequest("get", f"{TEST_BASE_URL}/v1/strict/item", False, cast=StrictItem)
+    assert exc_single.value.code == 200
+    assert exc_single.value.logid == "aval-err-1"
+    assert "invalid response payload" in exc_single.value.message
+    assert isinstance(exc_single.value.__cause__, ValidationError)
+
+    respx_mock.get(f"{TEST_BASE_URL}/v1/strict/list_resp").mock(
+        httpx.Response(200, json={"code": 0, "msg": "", "data": [{}]}, headers={"x-log-id": "aval-err-2"})
+    )
+    with pytest.raises(NewcozeAPIError) as exc_list_resp:
+        await requester.arequest("get", f"{TEST_BASE_URL}/v1/strict/list_resp", False, cast=ListResponse[StrictItem])
+    assert exc_list_resp.value.code == 200
+    assert exc_list_resp.value.logid == "aval-err-2"
+    assert "invalid response payload" in exc_list_resp.value.message
+    assert isinstance(exc_list_resp.value.__cause__, ValidationError)
+
+
+@pytest.mark.asyncio
+async def test_lazy_async_stream_caches_open_failure():
+    from newcoze.model import LazyAsyncStream
+
+    open_count = 0
+
+    async def failing_opener():
+        nonlocal open_count
+        open_count += 1
+        raise NewcozeAPIError(502, "bad gateway", "fail-log-502")
+
+    lazy = LazyAsyncStream(failing_opener)
+
+    with pytest.raises(NewcozeAPIError) as first_exc:
+        await lazy
+    assert first_exc.value.code == 502
+    assert open_count == 1
+
+    with pytest.raises(NewcozeAPIError) as second_exc:
+        async for _ in lazy:
+            pass
+    assert second_exc.value is first_exc.value
+    assert open_count == 1
+
+
+def test_newcoze_model_logid_property(respx_mock):
+    from newcoze.model import NewcozeModel
+
+    class SampleModel(NewcozeModel):
+        value: str = ""
+
+    # Without raw response
+    bare = SampleModel(value="x")
+    assert bare.logid is None
+
+    # With raw response header
+    respx_mock.post("/v1/workflows/run").mock(
+        httpx.Response(
+            200,
+            json={"code": 0, "msg": "", "data": "{}", "debug_url": "http://example.com/d"},
+            headers={"x-log-id": "model-logid-123"},
+        )
+    )
+    client = Client(auth=TokenAuth(token="sk-token"), base_url=TEST_BASE_URL)
+    res = client.workflows.runs.create(workflow_id="wf-1")
+    assert res.logid == "model-logid-123"
+    assert res.response.logid == "model-logid-123"
